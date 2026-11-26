@@ -16,6 +16,8 @@ Status:
 
 READY | RUNNING | BLOCKED | REVIEW | DONE
 
+状態: phase=plan round=1 test=none verdict=none diff=yes updated=
+
 Owner:
 
 Plan Agent | Implement Agent | Code Review Agent | None
@@ -43,6 +45,8 @@ Title:
 Status:
 
 READY | RUNNING | BLOCKED | REVIEW | DONE
+
+状態: phase=plan round=1 test=none verdict=none diff=yes updated=
 
 Owner:
 

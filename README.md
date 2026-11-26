@@ -270,6 +270,7 @@ on rendering, and the Renderer consumes logical state only.
 │   ├── InputManager.ts         # Keyboard input handling
 │   ├── Renderer.ts             # Canvas rendering
 │   ├── EffectSystem.ts         # Push/connection effect timing
+│   ├── SoundSystem.ts          # FM sound effects (provisional)
 │   └── styles.css              # Game UI styles
 ├── dist/                       # Compiled JavaScript output
 ├── index.html                  # Game HTML entry

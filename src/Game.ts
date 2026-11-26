@@ -6,6 +6,7 @@ import { CompressionSystem } from './CompressionSystem.js';
 import { InputManager } from './InputManager.js';
 import { Renderer } from './Renderer.js';
 import { EffectSystem } from './EffectSystem.js';
+import { SoundSystem } from './SoundSystem.js';
 
 /** Game states for the state machine. */
 export type GameState = 'PLAYING' | 'COMPRESSING' | 'GAME_OVER';
@@ -36,6 +37,7 @@ export class Game {
   private inputManager: InputManager;
   private renderer: Renderer;
   private effectSystem: EffectSystem;
+  private soundSystem: SoundSystem;
   private canvas: HTMLCanvasElement;
   private animFrameId: number | null;
   /**
@@ -68,6 +70,9 @@ export class Game {
     // (TASK-030, Decision-030-2).
     this.leftWall.setOnPieceFixed(() => {
       this.activePiece = null;
+      // The callback runs during gameplay, after construction has
+      // completed, so soundSystem is always assigned here.
+      this.soundSystem.play('lock');
     });
     this.compressionSystem = new CompressionSystem(
       this.field,
@@ -80,6 +85,7 @@ export class Game {
     this.inputManager = new InputManager(canvas);
     this.renderer = new Renderer(canvas);
     this.effectSystem = new EffectSystem();
+    this.soundSystem = new SoundSystem();
     this.activePiece = null;
     this.state = 'GAME_OVER';
     this.animFrameId = null;
@@ -218,6 +224,11 @@ export class Game {
     return this.effectSystem;
   }
 
+  /** Get the sound system reference. */
+  getSoundSystem(): SoundSystem {
+    return this.soundSystem;
+  }
+
   // -------------------------------------------------------------------------
   // Game Loop
   // -------------------------------------------------------------------------
@@ -336,16 +347,19 @@ export class Game {
     );
 
     if (compressResult) {
+      this.soundSystem.play('compress');
       // Compression succeeded: reset left wall and spawn new piece.
       // Left wall reset is handled by the compression system callback.
       if (!this.spawnPiece()) {
         this.state = 'GAME_OVER';
+        this.soundSystem.play('gameover');
       } else {
         this.state = 'PLAYING';
       }
     } else {
       // Compression failed (field is full): game over
       this.state = 'GAME_OVER';
+      this.soundSystem.play('gameover');
     }
   }
 
@@ -364,18 +378,23 @@ export class Game {
 
     if (this.state === 'PLAYING') {
       if (actions.has('ROTATE') && this.activePiece) {
-        this.activePiece.rotate(this.leftWall.getX() + 1);
+        if (this.activePiece.rotate(this.leftWall.getX() + 1)) {
+          this.soundSystem.play('rotate');
+        }
       }
 
       if (actions.has('WALL_UP')) {
         this.rightWall.shiftVertical(-1);   // up on screen
+        this.soundSystem.play('shift');
       }
 
       if (actions.has('WALL_DOWN')) {
         this.rightWall.shiftVertical(1);    // down on screen
+        this.soundSystem.play('shift');
       }
     } else if (this.state === 'GAME_OVER') {
       if (actions.has('RESTART')) {
+        this.soundSystem.play('restart');
         this.start();
       }
     }
