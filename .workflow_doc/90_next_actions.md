@@ -2,7 +2,7 @@
 
 Last Updated: 2026-12-05
 
-Updated By: Plan Agent (Iteration 10)
+Updated By: Implement Agent (TASK-043 complete)
 
 ---
 
@@ -10,8 +10,8 @@ Updated By: Plan Agent (Iteration 10)
 
 Iteration 10 (Rotation Pivot Fix + Wall Kicks, Debt-002) — Plan v12.0 created 2026-12-05.
 
-- TASK-043: READY (Plan 2026-12-05) — Tree hygiene: commit the dirty tree (workflow docs, `AGENTS.md`, devcontainer config) with `TASK-043:` message; capture 473/71 baseline. Packet: `25_task_packets/TASK-043.md`.
-- TASK-044: BLOCKED (dep TASK-043) — Rotation pivot re-center: 28-state table (`getBaseShape` byte-identical), re-pin Tests 2/3/65 (structure preserved), new Test 71. Packet: `25_task_packets/TASK-044.md`.
+- TASK-043: **DONE** (2026-12-05) — Tree hygiene: hygiene commit `28cf36c` (11 files — workflow docs, packets TASK-043..045, `AGENTS.md`, devcontainer config; secret-clean; no node_modules/dist), tree clean, baseline 473/71/`Failed: 0` ×2 captured (byte-identical runs). Follow-up `TASK-043:` docs commit carries report/state/map. Entry condition (1) satisfied. Report in `.workflow_doc/30_implement.md`.
+- TASK-044: **READY** (dep TASK-043 DONE) — Rotation pivot re-center: 28-state table (`getBaseShape` byte-identical), re-pin Tests 2/3/65 (structure preserved), new Test 71. Packet: `25_task_packets/TASK-044.md`. **Next dispatch.**
 - TASK-045: BLOCKED (dep TASK-044) — Wall kicks: uniform table `[(0,0),(+1,0),(0,-1),(0,+1)]`, `minAllowedX` binds every candidate, Test 72/73, `game-design.md` update in the same work. Packet: `25_task_packets/TASK-045.md`.
 - Code Review (Iteration 10): PLANNED (dep TASK-045) — scope includes retroactive review of out-of-cycle commit `036e54a` (SoundSystem; Decision-IT10-5, satisfies Debt-011 entry condition without owner wait).
 - Commit discipline: EVERY Iteration 10 task carries commit-at-DONE (`TASK-NNN:`) + clean-tree as an AC (Risk-006 enforcement, entry condition 3). No IFTTT notifications at any point (owner order 2026-12-05).
@@ -56,6 +56,8 @@ All prior tasks through Iteration 7 are DONE.
 
 # Workflow Notes
 
+- **2026-12-05 TASK-043 completed (Iteration 10, first task):** Tree hygiene + Iteration 10 baseline capture. Dirty tree re-enumerated (8 modified + 3 untracked — exactly the packet's set; nothing new appeared), secret-scanned clean, committed in a single hygiene commit `28cf36c` (`TASK-043:` message, 11 files; zero node_modules/dist per `git show --stat`; `opencode.json` verified still ignored). **Baseline captured pre-commit: 473 assertions / 71 sections / `Failed: 0`, two runs byte-identical; `npx tsc --noEmit` exit 0** — recorded in `30_implement.md` as the count-identity reference for TASK-044/045 and Code Review. Tree clean post-commit (Bird's Eye entry condition (1) satisfied; Risk-006 attribution discipline now active — this task's own doc updates follow as a second `TASK-043:` commit). Local git identity restored to `Implement Agent <agent@osuris.dev>` (repo config had been overwritten to the owner's `kt2d` around `036e54a`; restore values in the report — DEC-043-IMPL-1). No source code touched; no design deviations; **no notifications sent** (owner order). Report in `.workflow_doc/30_implement.md`. **Next dispatch: TASK-044 (READY).**
+
 - **2026-12-05 Plan v12.0 created (Iteration 10, Rotation Pivot Fix + Wall Kicks / Debt-002)** — second Plan Agent dispatch (first attempt 2026-11-27 died mid-stream, no artifacts; this dispatch started clean). Design authority decisions: **ALT-B adopted** (F-IT10-01: pivot is the root cause, kicks don't fix it; ALT-A rejected — Tier-2 rot-0 churn and F-IT9-02 premise risk for no needed compatibility; ALT-C rejected — owner scope names kicks; ALT-D rejected per Challenge). The 28-state rotation table was derived and machine-verified at plan time (integrality, no duplicates, rot-0 == current base, group consistency, translation-equivalence to current states ⇒ state cycle direction unchanged). **Kick axes = x + y** (`[(0,0),(+1,0),(0,-1),(0,+1)]`, no `(-1,0)`), recorded as the F-IT10-03 owner-visible decision with a one-row revert path; `game-design.md` update is an AC of TASK-045. Consequence documented up front: with the centered table no rotation state reaches left of the origin, so wall-blocked rotations disappear; the `minAllowedX` predicate stays (defense in depth) and is re-pinned via direct calls. Challenge findings: F-IT10-01/-02/-03/-05/-06/-07/-08 accepted; F-IT10-04 accepted-with-modification (uniform table instead of per-family — its constraints all satisfied; recorded in Plan v12.0 § Challenge Map Carried). Entry conditions dispositioned: (1) TASK-043, (2) Decision-IT10-5 retroactive review of `036e54a` inside Iteration 10 Code Review (no fabricated owner waiver; channel stopped), (3) commit-at-DONE AC in every packet, (4) F-IT10 map carried. **New observation for owner (Observation-IT10-01):** current rotation renders visually counterclockwise on the y-down screen vs. spec's 時計回り — flagged, deliberately out of scope, backlog entry added. 3 tasks written: TASK-043 (tree hygiene) → TASK-044 (pivot table + re-pins + Test 71) → TASK-045 (kicks + Tests 72/73 + spec) → Code Review (incl. `036e54a` retroactive scope). No notifications sent (owner order). Next dispatch: **TASK-043**.
 - **2026-11-26 Bird's Eye Review completed (post-Iteration 9):** Project health **Healthy** (maintained). Independent verification: `tsc --noEmit` exit 0; 473/473 `Failed: 0`; 6 commits (baseline `5b34bc2`; `6ecd1b2` confirmed squashing TASK-040/042); dirty tree 6 files; thin entry (19 lines) + `src/tests/` (10 files, largest 784); SoundSystem 178 lines, zero test refs. Key findings: (1) advisory loop closed — all three 2026-09-18 strategic recommendations executed verbatim in Iteration 9 (Trend-BE-005); (2) risk migrated from spec interpretation to process enforcement — commit discipline decayed without a gate (Risk-006), out-of-cycle production changes bypass review (`036e54a`/SoundSystem → Risk-007 + Debt-011); the same commit's spec alignment is positive (Lesson-002 promoted into `compress-mechanism.md`); (3) Low-backlog sweeps work — keep periodic cadence (Trend-BE-007); (4) new proven practices: verbatim-move + count-identity, reviewer failure-path reproduction, Change Log survives stalls/overwrites. Applied to Project State: Debt-011, Risk-006/007, 4 Workflow Knowledge bullets, Planning Guidance Iteration-10 entry conditions (Proposals BE-013..017). **Next dispatch: Plan Agent (Iteration 10)** — Bird's Eye collection releases the HOLD; entry conditions in Backlog. Report in `.workflow_doc/50_birds_eye_review.md`.
 - **2026-11-26 Code Review completed (Iteration 9, Quality Sweep):** **PASS** (third dispatch attempt succeeded; prior two failed with ECONNREFUSED). All 38 ACs across TASK-039/040/041/042 independently re-verified against the live codebase: `npx tsc --noEmit` exit 0; `npx tsc && node dist/main.js` → 473/473, 71 sections, `Failed: 0`, stable ×3, no ReferenceError/TypeError; `npm run build` exit 0 with the check-dist gate running; check-dist failure paths (corrupted `index.html`, missing `entry.js` → exit 1) and cwd-independence independently reproduced by the reviewer; baseline `5b34bc2` clean (0 node_modules/dist tracked); 71 unique section headers, zero cross-component imports, thin 19-line `main.ts`. 4 non-blocking findings: CR-IT9-001 (Medium, VCS process — TASK-040/042 squashed into `6ecd1b2` "commit anyway"), CR-IT9-002 (Low, dormant `TestGame` seam + unused imports; plan Risk-IT9-04 text vs. TASK-040 packet contradiction resolved in favor of the packet), CR-IT9-003 (Low, out-of-cycle unreviewed SoundSystem `036e54a` + dirty tree), CR-IT9-004 (Low, orphaned `styles.css`). **Iteration 9 is COMPLETE (tasks DONE + review PASS).** Next: Bird's Eye Review may run per the Bird's Eye Rule; the held Plan Agent (Iteration 10) dispatch can proceed. Report in `.workflow_doc/40_code_review.md`.
@@ -88,16 +90,16 @@ All prior tasks through Iteration 7 are DONE.
 
 Runner dispatches the first READY task whose dependencies are all DONE, in priority order (High > Medium > Low).
 
-Current dispatch (Iteration 10): **Plan v12.0 created 2026-12-05.** First READY task: **TASK-043 (tree hygiene)** — no dependencies, dispatch first. Then TASK-044 → TASK-045 → Code Review (Iteration 10, incl. retroactive review of `036e54a`). Every task commits at DONE with `TASK-NNN:`; Row collection verifies clean tree + task commit. **No IFTTT notifications at any step (owner order 2026-12-05).**
+Current dispatch (Iteration 10): **TASK-043 DONE (2026-12-05, hygiene commit `28cf36c`, tree clean, baseline 473/71/0 ×2 captured).** Next READY task: **TASK-044 (pivot re-center)** — dispatch next, then TASK-045 → Code Review (Iteration 10, incl. retroactive review of `036e54a`). Every task commits at DONE with `TASK-NNN:`; Row collection verifies clean tree + task commit. **No IFTTT notifications at any step (owner order 2026-12-05).**
 
-Row dispatch status: Plan v12.0 collected (2026-12-05, verified: plan file + 3 packets + map/Change Log updates). **TASK-043 dispatched to Implement seat — RUNNING** (see Row Dispatch Log).
+Row dispatch status: TASK-043 collected as DONE — clean tree + `TASK-043:` commits verified (see Row Dispatch Log). **Next dispatch: TASK-044.**
 
 ## Task Dependencies
 
 ```
 Iteration 10 (Rotation Pivot + Wall Kicks):
-TASK-043 (tree hygiene + baseline capture) → READY
-TASK-044 (28-state pivot table + re-pin 2/3/65 + Test 71) → dep TASK-043
+TASK-043 (tree hygiene + baseline capture) → DONE (2026-12-05, commit 28cf36c)
+TASK-044 (28-state pivot table + re-pin 2/3/65 + Test 71) → READY (dep TASK-043 DONE)
 TASK-045 (kick loop + Tests 72/73 + game-design.md update) → dep TASK-044
 Code Review (Iteration 10, incl. 036e54a retroactive review) → dep TASK-045
 
@@ -119,8 +121,8 @@ TASK-030 through TASK-035 → DONE
 
 Recommended execution order (Iteration 10):
 
-1. TASK-043 (tree hygiene — commit dirty tree, capture 473/71 baseline)
-2. TASK-044 (pivot re-center + re-pins + Test 71)
+1. ~~TASK-043~~ DONE (2026-12-05) — tree hygiene: hygiene commit `28cf36c`, baseline 473/71/0 ×2 captured
+2. TASK-044 (pivot re-center + re-pins + Test 71) ← next
 3. TASK-045 (wall kicks + Tests 72/73 + game-design.md update)
 4. Code Review (Iteration 10) — scope MUST include the `036e54a` retroactive review (Debt-011 entry condition)
 5. Bird's Eye Review per Bird's Eye Rule after Iteration 10 completes
@@ -177,3 +179,4 @@ Bird's Eye Review runs only when:
 - **2026-12-05 — Row collection: Plan Agent (Iteration 10)** — COMPLETE. Verified: `10_plan.md` v12.0 (Rotation Pivot Fix + Wall Kicks, ALT-B + uniform kick table `[(0,0),(+1,0),(0,-1),(0,+1)]`); packets TASK-043/044/045 written; entry conditions dispositioned (tree→TASK-043; Debt-011→retroactive review inside IT10 Code Review per Decision-IT10-5; commit-at-DONE AC in every packet; F-IT10 map carried). Flagged for owner (non-blocking): Observation-IT10-01 (rotation renders visually counterclockwise on y-down screen vs spec 時計回り — out of scope, backlog).
 - **2026-12-05 — Dispatch: TASK-043 (tree hygiene + baseline capture)** — launched in separate session (Implement seat). References: `25_task_packets/TASK-043.md`, `00_project_state.md`, `90_next_actions.md`. Commit-at-DONE `TASK-043:` required by packet AC; no notifications. **Status: RUNNING.**
 - **2026-12-05 — TASK-043 attempt 1 FAILED** — Implement1 session `ses_dbb8e3a6fffepikbsMPuOAE4Rh`: `ECONNREFUSED` (infrastructure; same failure mode as the 2026-11-26 review-seat pair). No artifacts expected from a connect failure; verified before re-dispatch. Re-dispatched immediately on alternate seat `Implement2` under the standing owner goal ("finish iteration 10") — same references, session `ses_dbb8c5bb8ffezgSRFywgd583HD`. **Status: RUNNING (attempt 2).**
+- **2026-12-05 — TASK-043 attempt 2 COMPLETE (Implement2, session `ses_dbb8c5bb8ffezgSRFywgd583HD`)** — started clean (no attempt-1 partial artifacts found). Hygiene commit `28cf36c` + follow-up `TASK-043:` docs commit; clean tree at collection; baseline 473/71/`Failed: 0` ×2 recorded in `30_implement.md`. All 8 ACs pass. Commit-at-DONE (Risk-006 enforcement) exercised for the first time. No notifications sent. **Next dispatch: TASK-044.**

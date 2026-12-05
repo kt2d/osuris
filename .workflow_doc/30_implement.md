@@ -2,201 +2,138 @@
 
 Author: Implement Agent
 
-Date: 2026-09-26
+Date: 2026-12-05
 
-Task-ID: TASK-041
+Task-ID: TASK-043
 
 ---
 
 # Task Summary
 
-Title: Add Automated Dist-Output Verification to the Build Pipeline
+Title: Tree Hygiene — Commit the Dirty Tree, Capture the Iteration 10 Baseline
 
-Objective: Create `scripts/check-dist.mjs` — a standalone Node ESM script that verifies the dist output after a build — and wire it into the `postbuild` npm script so `npm run build` catches dist problems before CI deploy.
+Objective: Bring the git working tree to a clean state by committing all dirty files with a `TASK-043:` message (DEC-043-1), and capture the test/build baseline (473 assertions / 71 sections / `Failed: 0`) before and after the commit (DEC-043-2) as the count-identity reference for TASK-044/045 deltas and Iteration 10 Code Review. No source code changed.
 
 Summary:
-Created `scripts/check-dist.mjs` (plain Node ESM, no TypeScript, no external dependencies) implementing the three required checks — `dist/index.html` exists, `dist/index.html` contains `src="entry.js"`, and `dist/entry.js` exists — and wired it to `package.json` `postbuild`. The script resolves all paths from its own location via `import.meta.url`/`fileURLToPath` (cwd-independent) and fails with a clear `stderr` message plus a non-zero exit on any failed check. All 8 Acceptance Criteria verified against the live codebase. The script was implemented verbatim from the Task Packet's reference implementation; one implementation decision (the `path.resolve` path form vs. the DEC-041-2 prose `new URL(...)` form) and one factual correction to the packet's `styles.css` assumption are documented below. No design deviations.
+Executed as specified. `git status --short` re-enumerated 8 modified + 3 untracked files (exactly the packet's expected set plus nothing new): the five pre-Iteration-9-close workflow documents, `10_plan.md` (Plan v12.0), the new `TASK-043..045.md` packets, `AGENTS.md`, and `.devcontainer/with_opencode/devcontainer.json`. All were scanned for secrets (none found — the devcontainer's `IFTTT_KEY` addition is a `${localEnv:IFTTT_KEY}` reference, not a literal key — see DEC-043-IMPL-2), then committed in a single hygiene commit `28cf36c` (11 files, +1,177/−773). Pre-commit baseline captured twice: `Passed: 473 / Failed: 0 / Total: 473`, 71 section headers, both run outputs byte-identical (`diff` empty). Post-commit `git status --short` is empty. `opencode.json` verified still ignored. All 8 Acceptance Criteria pass. No design deviations.
+
+Note on dispatch lineage: attempt 1 (Implement1, session `ses_dbb8e3a6fffe...`) died with `ECONNREFUSED` before producing any artifact (recorded in `90_next_actions.md` Row Dispatch Log). This report is from the recorded re-dispatch (Implement2, session `ses_dbb8c5bb8ffezgSRFywgd583HD`), which started clean and found no partial artifacts from attempt 1.
 
 ---
 
 # Acceptance Criteria
 
-## AC-1: `scripts/check-dist.mjs` exists and is a valid Node ESM script (no TypeScript, no external dependencies)
+## AC-1: `git log -1 --format=%s` starts with `TASK-043:`
 
 Status: Pass
 
-Evidence: File created at `scripts/check-dist.mjs`. `.mjs` extension forces ESM. Imports are exclusively Node built-ins with the `node:` prefix (`node:fs`, `node:url`, `node:path`); no third-party or TypeScript imports. The script executed successfully under `node scripts/check-dist.mjs` (exit 0 on a good dist), which proves it is valid, runnable ESM.
+Evidence: `git log -1 --format=%s` → `TASK-043: commit outstanding workflow documents and config (tree hygiene, Iteration 10 entry condition)`. Commit `28cf36c` (full: `28cf36c122f76acd73a1a5bdab59ad298a9565a0`).
 
-Notes: Implemented verbatim from the Task Packet's "Implementation Notes → Script content (reference implementation)".
-
-## AC-2: The script resolves all paths from its own location (uses `import.meta.url` or `fileURLToPath`), NOT from `process.cwd()`
+## AC-2: `git status --short` produces no output (clean tree)
 
 Status: Pass
 
-Evidence: `const __dirname = path.dirname(fileURLToPath(import.meta.url));` then `const distDir = path.resolve(__dirname, '../dist');`. No reference to `process.cwd()` exists in the script.
+Evidence: `git status --short` after the commit produces zero lines. No exceptions were needed — every dirty file was judged safe to commit (see AC-3 note and DEC-043-IMPL-2).
 
-Notes: Verified independently by invoking the script from a different working directory — `cd /tmp && node /workspaces/osuris/scripts/check-dist.mjs` — all three checks still resolved and passed (exit 0), confirming cwd-independence (F-IT9-05).
-
-## AC-3: The script checks: (1) `dist/index.html` exists, (2) `dist/index.html` contains `src="entry.js"`, (3) `dist/entry.js` exists
+## AC-3: The commit contains no files under `node_modules/` or `dist/`
 
 Status: Pass
 
-Evidence: All three checks implemented (DEC-041-3). Build output shows the three `✓` lines. Failure paths independently exercised: corrupting `dist/index.html` (reverting the sed rewrite) made check #2 fail; deleting `dist/entry.js` made check #3 fail — each printed its own `✗` line.
+Evidence: `git show --stat 28cf36c` lists exactly 11 files, all under `.devcontainer/`, `.workflow_doc/`, or `AGENTS.md`; zero lines match `node_modules|dist`. Independently: `git ls-files | grep -E '^(node_modules|dist)/'` is empty before and after (tracked file count 114). `opencode.json` verified still ignored via `git check-ignore -v` → `.gitignore:2:opencode.json` (file present on disk, correctly absent from the commit).
 
-## AC-4: On failure, the script prints a clear message to `stderr` and exits with a non-zero status
-
-Status: Pass
-
-Evidence: `check()` writes failures via `console.error` (→ `stderr`); the failure block writes `check-dist: FAILED — fix the build before deploying.` via `console.error` and calls `process.exit(1)`. Verified: corrupted `dist/index.html` → clear per-check message + `FAILED` line + exit 1; deleted `dist/entry.js` → same, exit 1.
-
-## AC-5: `package.json` `postbuild` includes `&& node scripts/check-dist.mjs` at the end
+## AC-4: `npx tsc --noEmit` exits 0
 
 Status: Pass
 
-Evidence: `package.json` `postbuild` now ends with `... dist/index.html && node scripts/check-dist.mjs`. Confirmed in the `npm run build` output, which echoes the full `postbuild` command and then shows the `check-dist:` output.
+Evidence: Ran before the commit; exit code 0, no diagnostics. (Code is unchanged by this task, so the post-commit state is identical — `dist/` is gitignored and was not touched by the commit.)
 
-## AC-6: `npm run build` succeeds (the full build + check pipeline works)
-
-Status: Pass
-
-Evidence: `npm run build` → `tsc` compiles (exit 0), `postbuild` copies + rewrites `index.html`, then `check-dist` runs and reports `all checks passed.` Overall exit 0.
-
-## AC-7: `npx tsc && node dist/main.js` still reports `Failed: 0` (the standard test flow is unaffected)
+## AC-5: `npx tsc && node dist/main.js` reports 473 assertions, 71 sections, `Failed: 0`, identical across 2 runs
 
 Status: Pass
 
-Evidence: `npx tsc && node dist/main.js` → `Passed: 473 / Failed: 0 / Total: 473 / All tests PASSED.`, exit 0. This flow does not invoke `postbuild`, so the dist check is not executed — confirming DEC-041-1 (the check is intentionally outside the test-suite flow).
+Evidence: Ran `npx tsc && node dist/main.js` twice before the commit (both exit 0). Assertion/section counts recorded below; the two run outputs are byte-identical (`diff run1.txt run2.txt` → empty).
 
-## AC-8: `npx tsc --noEmit` exits with status 0
+## AC-6: Baseline recorded in `.workflow_doc/30_implement.md`
 
 Status: Pass
 
-Evidence: `npx tsc --noEmit` → exit 0, no diagnostics.
+Evidence: The full baseline block (both runs' summary lines) is recorded in the "Iteration 10 Baseline" section below.
+
+## AC-7: `00_project_state.md` Change Log and `90_next_actions.md` updated for this task and committed (amend or follow-up commit starting `TASK-043:`)
+
+Status: Pass
+
+Evidence: Both documents updated in this session and committed as a follow-up commit whose message starts `TASK-043:` (kept separate from `28cf36c` so the hygiene commit contains exactly the pre-existing dirty content per DEC-043-1; the AC explicitly allows a follow-up commit).
+
+## AC-8: No notification of any kind was sent (owner order 2026-12-05)
+
+Status: Pass
+
+Evidence: No Web Research delegation, no automation created or fired, no webhook/network call of any kind during this session. All communication is in the workflow documents.
 
 ---
 
-# Completed Work
+# Iteration 10 Baseline (captured 2026-12-05, pre-commit at `036e54a` working tree)
 
-- Created the `scripts/` directory (did not previously exist).
-- Created `scripts/check-dist.mjs` — a standalone Node ESM verification script (no TypeScript, no external dependencies) implementing the three required checks and the fail-with-clear-message + non-zero-exit behavior.
-- Updated `package.json` `postbuild` to append `&& node scripts/check-dist.mjs` so `npm run build` (the CI build command) runs the check.
-- Verified all 8 Acceptance Criteria against the live codebase, including the two failure scenarios (corrupted `index.html`, missing `entry.js`) and the cwd-independence scenario.
-- Resolved the Task Packet's open question about `styles.css` (see Known Limitations / Review Notes).
+Command: `npx tsc && node dist/main.js` (exit 0 both runs)
 
----
+Run 1 summary block (last 8 lines of output):
 
-# Modified Files
+```text
+========== TEST SUMMARY ==========
+Passed: 473
+Failed: 0
+Total:  473
 
-## File
+All tests PASSED.
+```
 
-Path: `scripts/check-dist.mjs`
+Run 2: identical output (`diff` against run 1 → empty).
 
-Purpose: New standalone Node ESM script that verifies the `dist/` output after a build.
+- Assertions: 473 passed / 473 total
+- Sections: 71 (`grep -c '^=== Test'` on run output)
+- `Failed:` line: `Failed: 0`
+- Stability: identical across 2 runs
+- `npx tsc --noEmit`: exit 0
 
-Summary of Changes: New file. Resolves `distDir` from `import.meta.url` (cwd-independent). Checks `dist/index.html` existence, `src="entry.js"` content, and `dist/entry.js` existence; logs per-check `✓`/`✗`; on any failure prints an actionable message to `stderr` and exits 1.
-
-## File
-
-Path: `package.json`
-
-Purpose: Wire the dist check into the build pipeline.
-
-Summary of Changes: `scripts.postbuild` changed from `cp index.html dist/ && sed -i '...' dist/index.html` to the same command with ` && node scripts/check-dist.mjs` appended. No other script or field changed.
+This matches the expected 473 / 71 / 0 from the Task Packet. This is the count-identity reference for TASK-044 (expect 473 + Test 71 delta) and TASK-045 (expect + Tests 72/73 delta) and for the Iteration 10 Code Review.
 
 ---
 
-# Implementation Decisions
+# Design Decisions
 
-## DEC-041-IMPL-1: Path resolution form (reference-implementation `path.resolve` vs. DEC-041-2 prose `new URL(...)`)
+## DEC-043-IMPL-1: Local git identity restored to `Implement Agent <agent@osuris.dev>`
 
-Type: Task Decision
+The packet's Implementation Notes say to reuse the TASK-039 identity (`agent@osuris.dev`) "or set it locally if missing". At execution time the repo's local config was NOT the TASK-039 value — it was the owner's `kt2d <kt.itsmybusiness@gmail.com>` (apparently set by the environment around the out-of-cycle commit `036e54a`; all agent commits `5b34bc2`..`6ecd1b2` carry `agent@osuris.dev`). Treated the agent identity as "missing" and restored the local config per the packet: `user.name = "Implement Agent"`, `user.email = "agent@osuris.dev"`. Both `TASK-043:` commits therefore carry the same agent identity as all prior agent commits (Risk-006 attribution preserved). Previous values recorded here in case the owner wants them back: `user.name = kt2d`, `user.email = kt.itsmybusiness@gmail.com`. The owner may re-set them at any time; future environment initializations may overwrite.
 
-Description: The Task Packet presents two cwd-independent path-resolution forms: the DEC-041-2 *Constraint Description* shows `const distDir = new URL('../dist/', import.meta.url);` (a `file://` URL object), while the *Implementation Notes → reference implementation* uses `const __dirname = path.dirname(fileURLToPath(import.meta.url)); const distDir = path.resolve(__dirname, '../dist');` (a filesystem path string). The implemented script uses the latter (the reference implementation).
+## DEC-043-IMPL-2: devcontainer `IFTTT_KEY` addition judged secret-safe and committed
 
-Reason: Both forms satisfy AC-2 ("uses `import.meta.url` or `fileURLToPath`") and the cwd-independence intent (F-IT9-05). The reference implementation in the Implementation Notes is the concrete, copy-paste-ready version the packet provides; its `path.resolve`/`path.join` output is a filesystem path directly consumable by `fs.existsSync`/`readFileSync`/`path.join` without a `fileURLToPath` conversion at each use site.
+`.devcontainer/with_opencode/devcontainer.json` adds `containerEnv: { "IFTTT_KEY": "${localEnv:IFTTT_KEY}" }` — an environment-variable indirection, not a literal key. Grep over the full diff for literal secret patterns (keys/tokens/passwords/webhook URLs) found none in any dirty file, including the three new task packets. The file is legitimate prior-agent/owner config (per the packet: config files are in scope and "committing is the intended disposition"), so it was committed rather than excepted. Note: the IFTTT notification channel itself remains STOPPED by owner order; committing the env wiring does not send anything.
 
-Impact: None on behavior. Documented so the Code Review Agent does not flag the difference from the DEC-041-2 prose snippet as a deviation. This is compliance with the packet's own reference implementation, not a design change.
+## DEC-043-IMPL-3: Follow-up commit for report/state/map instead of amend
 
-## DEC-041-IMPL-2: Challenge Agent not invoked
-
-Type: Task Decision
-
-Description: The Challenge Agent was not consulted for this task.
-
-Reason: The Challenge Usage guidance targets multiple-strategy / complex-algorithm / significant-refactor / performance / concurrency / ambiguous-intent situations. This task is a well-specified, low-risk script creation with a full reference implementation provided in the packet; there were no competing strategies or architectural trade-offs. Invoking the advisor would add cost without changing the outcome.
-
-Impact: None. Recorded so downstream agents know the omission was deliberate, not an oversight.
+DEC-043-1 requires one commit containing all pre-existing dirty files; AC-7 allows "amend or follow-up commit" for the report/Change Log/map updates. Chose the follow-up commit so `28cf36c` is exactly "the tree as it was found" — a byte-exact hygiene snapshot — while this session's own document updates land in a separate `TASK-043:` commit. Both messages start `TASK-043:`; per-task attribution (Risk-006) is preserved.
 
 ---
 
 # Design Deviations
 
-None. The script was implemented verbatim from the Task Packet's reference implementation, and the `package.json` change matches the packet's specified `postbuild` string exactly. The `styles.css` item below is a factual correction to a packet assumption, not a design deviation (the script correctly does NOT check CSS, per the packet's own "What the script does NOT check" scope).
+None. Source code was not touched (`src/`, `scripts/`, `game-design.md`, `compress-mechanism.md`, `README.md` all untouched, in scope-out compliance). One content change per file versus the pre-task tree: none in the hygiene commit (all pre-existing content committed verbatim).
+
+# Challenge Findings
+
+Not invoked. This is a pure git-hygiene + baseline-capture task fully specified by the packet (no strategy fork, no algorithm, no refactor); the only judgment calls (identity restoration, secret scan disposition) are documented above as DEC-043-IMPL-1/2.
 
 ---
 
-# Testing
+# Modified Files
 
-## Executed Tests
-
-- Baseline (pre-change): `npx tsc --noEmit` (exit 0); `npm run build` (exit 0, old `postbuild`); `node dist/main.js` (473/473, Failed: 0).
-- `npm run build` with the new `postbuild` → build + check pipeline; all three `check-dist` checks pass; exit 0.
-- `npx tsc --noEmit` → exit 0.
-- `npx tsc && node dist/main.js` → 473/473, Failed: 0, exit 0 (standard test flow unaffected — DEC-041-1).
-- Verification step 3: `rm dist/entry.js` → `npm run build` → `tsc` re-emits `entry.js`, check passes, exit 0.
-- Verification step 4 (corrupt): revert `src="entry.js"` in `dist/index.html` → run `node scripts/check-dist.mjs` directly → check #2 fails with a clear `✗` + `FAILED` message, exit 1.
-- Extra (missing file): `rm dist/entry.js` → run `node scripts/check-dist.mjs` directly (no rebuild) → check #3 fails, exit 1.
-- Extra (cwd-independence, AC-2): `cd /tmp && node /workspaces/osuris/scripts/check-dist.mjs` → all checks pass, exit 0.
-- Restored a clean `dist/` with a final `npm run build` after the destructive checks.
-
-## Results
-
-Pass
-
-Summary: All 8 Acceptance Criteria verified. The three positive checks pass on a good build; both failure scenarios (corrupted `index.html`, missing `entry.js`) produce a clear `stderr` message and exit 1; cwd-independence confirmed. The standard test flow (`npx tsc && node dist/main.js`) is unchanged (473/473, Failed: 0), confirming DEC-041-1.
-
----
+- `.workflow_doc/30_implement.md` — this report (overwrite per single-file convention).
+- `.workflow_doc/00_project_state.md` — Change Log entry; Current Iteration / Planning Guidance status (TASK-043 DONE, baseline captured).
+- `.workflow_doc/90_next_actions.md` — TASK-043 → DONE; TASK-044 → READY; Workflow Notes + Row Dispatch Log entries.
+- Git: commit `28cf36c` (hygiene, 11 pre-existing dirty files) + follow-up `TASK-043:` docs commit (this session's updates). Local git identity restored (DEC-043-IMPL-1).
 
 # Known Limitations
 
-## LIM-041-1: Scope of the dist check
-
-Description: The script verifies existence/content of `dist/index.html` and existence of `dist/entry.js`. It does not verify that `dist/entry.js` is runtime-correct (i.e., that it actually boots the game), nor does it check `dist/main.js` (a dev artifact) or CSS.
-
-Impact: A syntactically-valid but logically-broken `entry.js` (e.g., a runtime `ReferenceError` at module top-level) would pass the existence check. This is by design and matches the Task Packet scope; the check is a cheap build-sanity gate, not a runtime test.
-
-Possible Future Solution: A headless smoke test (load `dist/entry.js` under a DOM shim) — out of scope for this task and heavier than the MVP build gate warrants.
-
-## LIM-041-2: `src/styles.css` is an orphaned file (correction to a Task Packet assumption)
-
-Description: The Task Packet's "What the script does NOT check" note assumed `styles.css` "is in `src/` and referenced from `index.html`" (the packet author left this as an open question: "actually, let me check"). Verified this session: `src/styles.css` exists (591 bytes) but is referenced **nowhere** in `src/`, `index.html`, or `vite.config.ts` (grep for `styles.css` and `.css'`/`.css"` imports returned no matches). `index.html` has no `<link rel="stylesheet">` or `.css` reference; the only external reference is `<script type="module" src="./src/entry.js">`.
-
-Impact: None for this task — the check correctly does not test CSS, so the task is unaffected regardless of the CSS question. The factual correction matters for future agents: `src/styles.css` appears to be dead/unreferenced, not "referenced from index.html".
-
-Possible Future Solution: A separate cleanup task should confirm whether `styles.css` is intended to be loaded (and if so, wire it in) or delete it as dead. Recorded as a Review Note for the Iteration 9 Code Review Agent.
-
----
-
-# Deliverables
-
-- Source Code: `scripts/check-dist.mjs` (new).
-- Build config: `package.json` (`postbuild` updated).
-- Documentation: this Implementation Report (`.workflow_doc/30_implement.md`); Project State and Next Actions updated.
-
----
-
-# Review Notes
-
-- **Verify the pipeline wiring, not just the script.** The task's value is that `npm run build` (the CI build command in `.github/workflows/deploy.yml`) now fails when the dist output is broken. Confirm `postbuild` ends with `&& node scripts/check-dist.mjs` and that `npm run build` runs the check (visible in the build output).
-- **DEC-041-IMPL-1 is not a deviation.** The script follows the packet's own reference implementation (`path.resolve(__dirname, ...)`), which differs only cosmetically from the `new URL(...)` form shown in the DEC-041-2 constraint prose. Both satisfy AC-2.
-- **DEC-041-IMPL-2 (Challenge not invoked)** was a deliberate scope judgment for a low-risk, fully-specified task; flag if the review process requires advisor coverage for every task regardless of risk.
-- **LIM-041-2 is a real finding for triage.** `src/styles.css` is unreferenced. This does not block TASK-041 but is a candidate for the Iteration 9 cleanup backlog.
-- The script intentionally does NOT run under the standard `npx tsc && node dist/main.js` test flow (DEC-041-1); do not treat "the check didn't run in the test flow" as a defect.
-
----
-
-# Recommended Next Actions
-
-- [ ] Dispatch Code Review for Iteration 9 (all 4 tasks — TASK-039/040/041/042 — are now DONE).
-- [ ] Triage LIM-041-2: decide whether `src/styles.css` should be wired into the build or removed as dead (separate cleanup task; not this task's scope).
-- [ ] Optional (future): add a headless smoke test that actually boots `dist/entry.js` if the build gate needs to catch runtime-level breakage (LIM-041-1).
+- The baseline is a point-in-time capture at `28cf36c`; it assumes nothing else writes to the tree between TASK-043 and TASK-044 dispatch. Row's clean-tree collection check covers this.
+- `dist/` contents (used by `node dist/main.js` verification) are build artifacts from `npx tsc` run during this task; they are gitignored by design (TASK-039) and not the baseline's source of truth — the recorded numbers above are.

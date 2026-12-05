@@ -2,7 +2,7 @@
 
 Last Updated: 2026-12-05
 
-Updated By: Plan Agent (Iteration 10 planning)
+Updated By: Implement Agent (TASK-043 complete)
 
 ---
 
@@ -27,7 +27,7 @@ Single player, browser-based puzzle game enthusiasts.
 
 ## Current Iteration
 
-Iteration 10 (Rotation Pivot Fix + Wall Kicks, Debt-002): **PLANNED** — Plan v12.0 (2026-12-05). Challenge cycle complete (F-IT10-01..08). Tasks TASK-043 (tree hygiene) → TASK-044 (pivot 28-state table + re-pins + Test 71) → TASK-045 (kicks + Tests 72/73 + `game-design.md` update) → Code Review (incl. retroactive review of `036e54a`). Next dispatch: TASK-043.
+Iteration 10 (Rotation Pivot Fix + Wall Kicks, Debt-002): **RUNNING** — Plan v12.0 (2026-12-05). Challenge cycle complete (F-IT10-01..08). Tasks TASK-043 (tree hygiene) **DONE 2026-12-05** (hygiene commit `28cf36c` — tree clean, baseline 473/71/`Failed: 0` ×2 captured; entry condition (1) satisfied) → TASK-044 (pivot 28-state table + re-pins + Test 71) → TASK-045 (kicks + Tests 72/73 + `game-design.md` update) → Code Review (incl. retroactive review of `036e54a`). Next dispatch: TASK-044.
 
 Iteration 9 (Quality Sweep): **COMPLETE** — all 4 tasks DONE + Code Review **PASS** (2026-11-26). Plan v11.0. Code Review independently re-verified all 38 ACs: `tsc --noEmit` exit 0; 473/473 assertions, 71 sections, `Failed: 0` stable ×3; `npm run build` exit 0 with the check-dist gate; check-dist failure paths + cwd-independence independently reproduced; baseline `5b34bc2` clean. 4 non-blocking findings: CR-IT9-001 (Medium, process — TASK-040/042 squashed into unattributable commit `6ecd1b2` "commit anyway"; enforce per-task commits from Iteration 10), CR-IT9-002 (Low — `TestGame` seam fully dormant + 2 unused imports; plan Risk-IT9-04 text contradicts the TASK-040 packet, packet authoritative), CR-IT9-003 (Low — out-of-cycle unreviewed SoundSystem commit `036e54a`, zero tests; 5 uncommitted files), CR-IT9-004 (Low — `src/styles.css` still orphaned). Task history: TASK-039 DONE (git baseline — commit `5b34bc2`), TASK-040 DONE (Low cleanup bundle + determinism hardening; 473/473, 71 sections), TASK-041 DONE (`scripts/check-dist.mjs` wired to `postbuild`), TASK-042 DONE (main.ts split → 19-line thin entry + 10 files under `src/tests/`, count-identity verified). Baseline: 473/473 tests, `npx tsc` 0 errors, `npm run build` succeeds. Bird's Eye Review COMPLETE (2026-11-26): project health **Healthy**; recommendations BE-009/010/011 of the 2026-09-18 review executed essentially verbatim in Iteration 9 (advisory loop closed). New tracked items: Risk-006 (commit discipline unenforced), Risk-007 (out-of-cycle production changes), Debt-011 (SoundSystem untested/unreviewed). Report: `.workflow_doc/50_birds_eye_review.md`.
 
@@ -453,7 +453,7 @@ Reason: The project's most expensive recurring bug class (3 instances: Debt-005,
 
 - TASK-001 through TASK-042 are all DONE.
 - Iteration 9 (Quality Sweep, Plan v11.0) is **COMPLETE** — Code Review PASS 2026-11-26 (all 38 ACs re-verified; 4 non-blocking findings CR-IT9-001..004 in `.workflow_doc/40_code_review.md` and Backlog). TASK-039 (git baseline `5b34bc2`), TASK-040 (Low cleanup + determinism hardening), TASK-041 (dist check on `postbuild`), TASK-042 (main.ts split → thin entry + `src/tests/`). Bird's Eye Review COMPLETE 2026-11-26 (health **Healthy**; advisory loop closed — recommendations BE-009/010/011 executed verbatim). Next: Plan Agent (Iteration 10, SRS rotation) after the entry conditions below.
-- **Iteration 10 entry conditions (Bird's Eye 2026-11-26, Recommendation-BE-013/014) — dispositioned by Plan v12.0 (2026-12-05):** (1) clean the tree → TASK-043; (2) SoundSystem disposition (Debt-011) → retroactive review of `036e54a` inside Iteration 10 Code Review (Decision-IT10-5); (3) commit-at-DONE `TASK-NNN:` AC in every packet + Row collection check; (4) F-IT10 map carried in Plan v12.0 and the packets. Iteration 10 is **PLANNED** (Plan v12.0: ALT-B pivot + x/y minimal kicks + spec update; TASK-043 → 044 → 045 → Code Review incl. `036e54a`). Next dispatch: TASK-043.
+- **Iteration 10 entry conditions (Bird's Eye 2026-11-26, Recommendation-BE-013/014) — dispositioned by Plan v12.0 (2026-12-05):** (1) clean the tree → TASK-043; (2) SoundSystem disposition (Debt-011) → retroactive review of `036e54a` inside Iteration 10 Code Review (Decision-IT10-5); (3) commit-at-DONE `TASK-NNN:` AC in every packet + Row collection check; (4) F-IT10 map carried in Plan v12.0 and the packets. Iteration 10 is **RUNNING** (Plan v12.0: ALT-B pivot + x/y minimal kicks + spec update; TASK-043 **DONE** → 044 → 045 → Code Review incl. `036e54a`). Next dispatch: TASK-044.
 - Observation-IT10-01 (Backlog, owner decision): current rotation renders visually counterclockwise (y-down) vs. spec 時計回り; Iteration 10 preserves the cycle. If ruled clockwise: swap rot-1/rot-3 columns of the 28-state table + re-pin.
 - Iteration 8 (Compression System Fix) is COMPLETE (Code Review PASS 2026-09-18). Bird's Eye Review COMPLETE (project health Healthy).
 - Iteration 7 (Bug Fixes) is COMPLETE (2026-09-01). Tasks: TASK-030 through TASK-035 are DONE.
@@ -490,6 +490,14 @@ Self-contained. Implement Agent needs only Task Packet + Project State + Next Ac
 ---
 
 # Change Log
+
+## 2026-12-05
+
+Updated By: Implement Agent
+
+Summary: TASK-043 completed (Iteration 10, first task — tree hygiene + Iteration 10 baseline capture). Re-enumerated dirty tree (8 modified + 3 untracked — exactly the packet's expected set: 5 pre-IT9-close workflow docs, `10_plan.md` v12.0, new TASK-043..045 packets, `AGENTS.md`, `.devcontainer/with_opencode/devcontainer.json`); secret-scanned all diffs (clean — the devcontainer `IFTTT_KEY` addition is a `${localEnv:...}` reference, not a literal key; DEC-043-IMPL-2) and committed everything in a single hygiene commit `28cf36c` "TASK-043: commit outstanding workflow documents and config (tree hygiene, Iteration 10 entry condition)" (11 files, +1,177/−773; zero node_modules/dist entries verified via `git show --stat`; `opencode.json` verified still `.gitignore`-covered). **Iteration 10 baseline captured pre-commit: 473 assertions / 71 sections / `Failed: 0`, two runs byte-identical, `npx tsc --noEmit` exit 0** — the count-identity reference for TASK-044/045 deltas and Code Review. Post-commit tree clean. Risk-006/entry-condition-(1) satisfied; Risk-007's "commit dirty files before the next baseline" limb also satisfied. Dispatch lineage: attempt 1 (Implement1) died `ECONNREFUSED` pre-artifact; this was the recorded Implement2 re-dispatch. Implementation decisions: DEC-043-IMPL-1 (local git identity restored to `Implement Agent <agent@osuris.dev>` per packet — repo config had been overwritten to the owner's `kt2d <kt.itsmybusiness@gmail.com>` around `036e54a`; previous values recorded in the report for owner restore), DEC-043-IMPL-3 (follow-up `TASK-043:` commit for report/state/map instead of amend, keeping `28cf36c` a byte-exact hygiene snapshot). No source code touched; no design deviations; no notifications sent (owner order). Next dispatch: TASK-044. Artifact: .workflow_doc/30_implement.md.
+
+---
 
 ## 2026-12-05
 
