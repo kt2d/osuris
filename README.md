@@ -205,7 +205,7 @@ npx tsc && node dist/main.js
 Tests live under `src/tests/` (component test files) and run through a thin
 entry point (`src/main.ts`) using an assert-based harness (`src/tests/harness.ts`).
 All tests must pass. The total assertion count is deterministic
-(currently 583). The summary's `Failed: 0` line is the pass criterion.
+(currently 589). The summary's `Failed: 0` line is the pass criterion.
 
 ### Preview Production Build
 

@@ -28,6 +28,10 @@ export type TetriminoShape = Array<{ x: number; y: number }>;
  *    tried in order and the first valid candidate is applied (wall kicks,
  *    Iteration 10 / Decision-IT10-2). If no candidate is valid, nothing
  *    changes at all (soft block).
+ *  - The origin y of a live piece is always in [0, ROWS): kick application
+ *    wraps it via Field.wrapY (TASK-046 / CR-IT10-001), so isWallHit()'s
+ *    cleared-piece guard (x < 0 || y < 0) can only fire for pieces actually
+ *    cleared by moveToFixed (x = y = -100) — never for a live piece.
  */
 export class ActivePiece {
   // -------------------------------------------------------------------------
@@ -427,12 +431,17 @@ export class ActivePiece {
     const kick = this.findValidKickCandidate(minAllowedX);
     if (kick === null) return false;
     // Apply the winning candidate in a single step, after the decision is
-    // final (Risk-IT10-03). The origin y stays unwrapped, as everywhere in
-    // this class: consumers wrap at read time via Field.wrapY, and
-    // wrapY(wrapY(a) + b) === wrapY(a + b), so wrapping the origin here would
-    // be a second, redundant wrap of the same coordinate.
+    // final (Risk-IT10-03). The origin y wraps on application via Field.wrapY
+    // (CR-IT10-001 fix): an unwrapped negative origin after a (0,-1) kick
+    // would trip isWallHit()'s cleared-piece guard (y < 0) and skip
+    // fix-at-contact — the F-IT10-02 stranding class. Cells are byte-identical
+    // either way (wrapY homomorphism: wrapY(wrapY(a)+b) === wrapY(a+b));
+    // Field.wrapY stays the single wrap site (Architecture Principle). This
+    // makes "a live piece has 0 <= y < ROWS" total: rotate() is the only
+    // production y-mutation path (move() has no production callers, spawn y
+    // = 4, moveToFixed clears x = y = -100). Pins: Test 72g + 72j.
     this.x += kick.x;
-    this.y += kick.y;
+    this.y = this.field.wrapY(this.y + kick.y);
     this.rotation = (this.rotation + 1) % 4;
     return true;
   }

@@ -8,6 +8,9 @@
 // (blocker placement only — no assertion added, removed, or changed; one 65a
 // message extended to name the kick candidates), and Test 72 is appended
 // (kick candidate selection).
+// TASK-046 (CR-IT10-001 fix): kick application wraps the origin y —
+// Test 72g's getY() re-pinned (8 -> 0) and Test 72j appended
+// (negative-overshoot + isWallHit-at-contact pins).
 // ===========================================================================
 
 import { assert, section } from './harness.js';
@@ -648,8 +651,8 @@ assert(
 );
 assert(piece72g.getRotation() === 1, '72g: rotation advanced to 90 degrees');
 assert(
-  piece72g.getY() === 8,
-  '72g: origin y stays unwrapped (8) after the down kick; reads wrap via Field.wrapY'
+  piece72g.getY() === 0,
+  '72g: origin y wraps on kick application (7 + 1 -> wrapY(8) = 0); cells unchanged by the wrapY homomorphism'
 );
 
 // --- 72h: the uniform table applies on a non-0 -> 1 transition ---
@@ -689,3 +692,37 @@ assert(
   '72i: O occupies the same 2x2 block after rotating'
 );
 assert(piece72i.getRotation() === 1, '72i: rotation counter still advances for O');
+
+// --- 72j: negative-overshoot pin — origin y wraps on kick application (TASK-046) ---
+// CR-IT10-001 regression: an up-kick at origin y = 0 must not leave the
+// origin negative. Pre-fix the unwrapped origin (y = -1) tripped
+// isWallHit()'s cleared-piece guard (y < 0), which reported the live piece
+// as cleared and skipped fix-at-contact (wall passing through the piece;
+// the compression safety net later fixing cells behind the wall — the
+// F-IT10-02 stranding class). Setup: I at (5,0) rot 1 -> rot 2 (row y = 1,
+// x = 5..8). Blocks at (5,1) and (7,1) refuse (0,0) and (+1,0); the (0,-1)
+// candidate targets the clear row y = 0 and wins. Applying it now wraps the
+// origin: 0 - 1 -> wrapY(-1) = 7 (cells byte-identical via the wrapY
+// homomorphism, pinned below).
+const field72j = new Field();
+field72j.set(5, 1, true); // seals (0,0)
+field72j.set(7, 1, true); // seals (+1,0)
+const piece72j = new ActivePiece(field72j, 0, 5, 0, 1); // I at (5,0) rot 1
+assert(piece72j.rotate() === true, '72j: up-kick at origin y = 0 succeeds');
+assert(
+  piece72j.getY() === 7,
+  '72j: origin y wraps on application (0 - 1 -> wrapY(-1) = 7), never negative'
+);
+assert(
+  cellsToKey(piece72j.getOccupiedCells()) === pairKey([[5, 0], [6, 0], [7, 0], [8, 0]]),
+  '72j: cells correct after the wrapped up-kick — row y = 0 at x = 5..8'
+);
+assert(piece72j.getRotation() === 2, '72j: rotation advanced to 180 degrees');
+assert(
+  piece72j.isWallHit(5) === true,
+  '72j: isWallHit fires at contact for the wrapped state (cleared-guard no longer misfires; pre-fix y = -1 returned false with a cell at x = 5)'
+);
+assert(
+  piece72j.isWallHit(4) === false,
+  '72j: isWallHit stays false before contact (pin is not vacuous)'
+);
