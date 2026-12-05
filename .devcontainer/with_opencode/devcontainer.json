@@ -28,5 +28,8 @@
 		4097
 	],
 	"postCreateCommand": "npm install",
-	"remoteUser": "vscode"
+	"remoteUser": "vscode",
+	"containerEnv": {
+		"IFTTT_KEY": "${localEnv:IFTTT_KEY}"
+	}
 }

@@ -2,9 +2,9 @@
 
 Reviewer: Code Review Agent
 
-Date: 2026-09-18
+Date: 2026-11-26
 
-Task-ID: TASK-036, TASK-037, TASK-038 (Iteration 8 — Compression System Fix)
+Task-ID: TASK-039, TASK-040, TASK-041, TASK-042 (Iteration 9 — Quality Sweep, Plan v11.0)
 
 ---
 
@@ -16,211 +16,213 @@ Pass
 
 Summary:
 
-Iteration 8 fixes two movement-target bugs (BUG C in `CompressionSystem`, BUG D in `RightWall`) and adds regression coverage. The reviewer independently re-verified all 12 acceptance criteria (TASK-036 × 4, TASK-037 × 4, TASK-038 × 4) against the live codebase: `npx tsc --noEmit` exits 0, `npx tsc` emits 0 errors, and `node dist/main.js` reports `Passed: 463 / Failed: 0 / Total: 463`. Both bugs are fixed exactly as the spec (`compress-mechanism.md`) requires: the compression movement target now seeds at the moving left-wall column and expands RIGHT only (no left-expansion pulling blocks behind the wall), and the right wall moves only blocks in its own column during vertical shifts (no horizontal BFS dragging). The one point the Task Packets did not specify — behavior at the right-wall boundary — was resolved with a well-justified, necessary decision (DEC-036-1) that prevents an out-of-bounds block move and block loss, and is now pinned by a dedicated test (Test 68f–68j). 2 new Low-severity, non-blocking findings (CR-IT8-001, CR-IT8-002). Neither blocks Iteration 8 completion.
+All four Iteration 9 tasks were independently re-verified against the live codebase. Core verification: `npx tsc --noEmit` exit 0; `npx tsc && node dist/main.js` → **473/473 assertions, 71 sections, Failed: 0**, exit 0, stable across 3 runs with no ReferenceError/TypeError; `npm run build` exit 0 including the new `check-dist` gate. All three `check-dist` failure/cwd scenarios were independently exercised by this review (not just taken from the report). TASK-039's baseline commit `5b34bc2` exists with a clean index (0 tracked `node_modules/`/`dist/` files, `package-lock.json` tracked, `opencode.json` not tracked). TASK-040's five cleanup items are all present in source. TASK-042's split is a verified verbatim move: 71 unique section headers across 8 component files, no cross-component imports, thin 19-line entry. 4 new findings (1 Medium process, 3 Low), none blocking. The Medium finding concerns VCS discipline after the baseline (squashed, unattributable commit for TASK-040/042), not code correctness.
+
+Note on inputs: `.workflow_doc/30_implement.md` contains only the TASK-041 report (single-file convention); TASK-039/040/042 AC evidence was reconstructed from the Change Log, `90_next_actions.md` Workflow Notes, and direct codebase verification. `.workflow_doc/20_challenge.md` holds the Iteration 10 report; F-IT9-01..08 dispositions were taken from the plan's Challenge Summary and the 2026-09-23 Change Log entry.
 
 ---
 
 # Acceptance Criteria Review
 
-## TASK-036 — Fix CompressionSystem Movement Target
+## TASK-039 (git baseline) — 8 ACs
 
-### AC 1: Movement target uses the left wall column
+Status:
 
-Status: Pass
-
-Evidence:
-
-- `src/CompressionSystem.ts` L82: `compress(leftWallX)` calls `this.pushBlocksRight(leftWallX)`; L149 `pushBlocksRight` calls `this.buildMovementSet(leftWallX)`; L176-184 `buildMovementSet` seeds from `this.field.get(leftWallX, y)` for every row.
-- No code path seeds from `rightWall.x - 1`: grep for `rightWall.x - 1` / `wallX - 1` / `COLS - 2` / `rightWall.getX() - 1` in `CompressionSystem.ts` returns no matches.
-- `this.rightWall.getX()` is still read, but only as the RIGHT boundary of expansion/validation (L171, L195, L218, L224), never as a seed source.
-
-Notes: Matches the spec basis `compress-mechanism.md` L29 ("壁に接触しているブロックを移動対象へ追加する").
-
-### AC 2: Movement target expands only to the right
-
-Status: Pass
+Pass
 
 Evidence:
 
-- `buildMovementSet` L190-203: for each queued block it inspects only `rightX = current.x + 1`; an occupied right neighbor not already in the set is added and enqueued. Expansion stops at the right-wall column (`rightX > wallX` → `continue`, L195).
-- No left-neighbor inspection exists: grep for `x - 1` / `x-1` / `leftX` in `CompressionSystem.ts` returns no matches (the old `wrapX(current.x - 1)` expansion is gone).
+- `git log` shows baseline `5b34bc2` "Initial baseline: OSURIS v0.1.0 (Iteration 8 complete)".
+- `git ls-files | grep -c '^node_modules/\|^dist/'` → `0` (verified live).
+- `git ls-files | wc -l` → 114 today; 99 at task completion per report (AC "< 100" was met at completion; growth is from legitimate later commits: `src/tests/` 10 files, `scripts/`, `src/SoundSystem.ts`, `.agents/` ports).
+- `package-lock.json` tracked (count 1); `opencode.json` not tracked (count 0).
+- `.gitignore` contains `.DS_Store`, `opencode.json`, `node_modules/`, `dist/`.
+- `npx tsc` 0 errors (re-verified).
 
-### AC 3: Existing compression movement test encodes corrected behavior
+Notes:
 
-Status: Pass
+"git status clean after the commit" was true at completion; the tree is dirty today from post-iteration activity (see CR-IT9-003). AC judged at task completion.
 
-Evidence:
+## TASK-040 (Low cleanup + determinism hardening) — 11 ACs
 
-- Test 13 (`src/main.ts` L627-660) rewritten. Independently executed (`node dist/main.js`): blocks at (10..14,4) with the left wall at x=14 → (14,4) moves to (15,4), (10..13,4) all remain, block count stays 5. Output matches the report verbatim (9 assertions, all PASS).
+Status:
 
-### AC 4: Build and test suite pass
-
-Status: Pass
-
-Evidence:
-
-- `npx tsc --noEmit` → exit status 0.
-- `npx tsc` (emit) → 0 errors; `node dist/main.js` → `Passed: 463 / Failed: 0 / Total: 463`.
-
----
-
-## TASK-037 — Fix RightWall Vertical Block Movement
-
-### AC 1: `moveBlocksVertical` moves only the wall column
-
-Status: Pass
+Pass
 
 Evidence:
 
-- `src/RightWall.ts` L82-108: `moveBlocksVertical` iterates `y = 0..Field.ROWS - 1` and collects only cells where `this.field.get(this.x, y)` is true (L86-90), then clears and re-sets them with `wrapY(cell.y + dy)`. No BFS/left-expansion: grep for `leftX` / `x - 1` / `x-1` / `inSet` returns only a JSDoc line stating "No BFS expansion into adjacent columns".
+- Dead tolerance removed: `src/tests/game.test.ts:455` asserts `secondWallX === 0` only; no `|| secondWallX === Field.COLS - 2` anywhere in `src/`.
+- `CompressionSystem.pushBlocksRight` (src/CompressionSystem.ts:133-164) carries the CR-IT8-001 JSDoc (single-pass explanation, "Do not simplify without updating compress-mechanism.md (Risk-BE-008)"); loop body is the unchanged `while (true) { buildMovementSet / canMoveRight / moveRight }` structure (DEC-040-4 respected).
+- `RightWall.shiftVertical` JSDoc `@param` lines align with the ` *` prefix (src/RightWall.ts:61-65).
+- `Game.randomSource()` exists as `protected randomSource(): number` (Game.ts:463) and is the only `Math.random()` call site in `src/` (repo-wide grep); spawn uses `this.randomSource()` (Game.ts:429).
+- `TestGame` with seeded LCG override exists in `src/tests/mocks.ts:34-45` (packet AC allowed mocks.ts post-split placement wording; it was added in main.ts pre-split and moved verbatim by TASK-042).
+- Test 70 exists in `src/tests/compression.test.ts:313-346`: (a) 7 assertions pinning the one-column invariant (14→15 moves; 11/12/13 unchanged; count 4); (b) 3 assertions pinning no-movement idempotency (`compress(14)` with block only at x=15 and `onLeftWallReset = null` → returns true, field unchanged, count 1). 10 assertions total: 463 → 473.
+- README:207-208 now reads "The total assertion count is deterministic (currently 473)"; the "may vary slightly between runs" text is gone.
+- Count stability: 473/473 reproduced 3× by this review.
 
-### AC 2: A left-adjacent connected block stays in place during a vertical shift
+Notes:
 
-Status: Pass
+The seam is dormant by design (see CR-IT9-002).
 
-Evidence:
+## TASK-041 (dist output verification) — 8 ACs
 
-- Test 67 (`src/main.ts` L2758-2788), 8 assertions, all PASS on independent run: (15,3)→(15,4) with (14,3) left in place (count 2), plus a multi-row wrapping case ((15,0)/(15,7)/(14,0), `shiftVertical(-1)`, (14,0) stays, count 3).
+Status:
 
-### AC 3: Existing right-wall unit tests remain valid
-
-Status: Pass
-
-Evidence:
-
-- Read and re-ran: Test 9 (wall wrapping, L496-528), Test 10 (wall-column blocks move by `dy`, L534-566), Test 34 (ArrowUp→`shiftVertical(-1)` / ArrowDown→`shiftVertical(1)` through `Game.processInput`, L1355-1375). All PASS unchanged. `Game.processInput` (L370-376) maps WALL_UP→-1 / WALL_DOWN→1, consistent with the direction mapping the tests assert.
-
-### AC 4: Build and test suite pass
-
-Status: Pass
-
-Evidence: `npx tsc --noEmit` exit 0; `node dist/main.js` 463/463, Failed: 0.
-
----
-
-## TASK-038 — Add Regression Coverage For Corrected Movement Targets
-
-### AC 1: `CompressionSystem` movement-set regression test
-
-Status: Pass
+Pass
 
 Evidence:
 
-- Test 68 (`src/main.ts` L2802-2838), 11 assertions, all PASS on independent run. Scenario A (L2804-2822) implements the packet verbatim: chain (10..14,4), `compress(14)`, (10..13,4) remain, (14,4) vacated, (15,4) occupied, count 5. The additional Scenario B (L2824-2838) pins the DEV-036-1 right-wall abort (chain (13..15,4) aborts atomically, count stays 3) — this was explicitly requested in the dispatch note.
+- `scripts/check-dist.mjs` exists; imports only `node:fs`/`node:url`/`node:path`; resolves `distDir` via `fileURLToPath(import.meta.url)` + `path.resolve(__dirname, '../dist')`; no `process.cwd()`.
+- Three checks implemented exactly per DEC-041-3.
+- Failure paths independently exercised by this review: reverting the sed rewrite in `dist/index.html` → check #2 `✗` + FAILED line + exit 1; deleting `dist/entry.js` → check #3 `✗` + exit 1.
+- cwd-independence independently verified: `cd /tmp && node /workspaces/osuris/scripts/check-dist.mjs` → all pass, exit 0.
+- `package.json` `postbuild` ends with `&& node scripts/check-dist.mjs`; `npm run build` → build + 3 `✓` checks, exit 0 (re-verified).
+- `npx tsc && node dist/main.js` unaffected (473/473, exit 0) — confirms DEC-041-1 wiring intent.
 
-### AC 2: `RightWall` vertical-shift regression test
+Notes:
 
-Status: Pass
+DEC-041-IMPL-1 (`path.resolve` form vs. DEC-041-2 prose `new URL(...)` form) judged NOT a deviation: the packet's own reference implementation uses the implemented form and AC-2 accepts either. DEC-041-IMPL-2 (Challenge not invoked) accepted — low-risk, fully-specified task.
+
+## TASK-042 (main.ts split) — 11 ACs
+
+Status:
+
+Pass
 
 Evidence:
 
-- Test 69 (`src/main.ts` L2849-2887), 10 assertions, all PASS on independent run. Scenario A (L2851-2861) implements the packet verbatim: (15,3)+(14,3), `shiftVertical(1)`, (15,3)→(15,4), (14,3) stays, count 2. The additional vertical-chain-at-wall case (L2863-2887) is additive coverage.
+- `src/main.ts` is 19 lines (6-line explanatory comment + the exact DEC-042-2 import list + `printSummary()` last).
+- `src/tests/` contains exactly `harness.ts`, `mocks.ts`, and 8 `*.test.ts` files.
+- Section identity: 71 `section(` calls across the 8 component files, `sort | uniq -d` shows zero duplicates; runtime output shows 71 section headers.
+- Count identity: 473 assertions, `Failed: 0`, reproduced 3× (pre-split baseline 473 per TASK-040 completion).
+- `npx tsc --noEmit` exit 0; `node dist/main.js` exit 0 with no ReferenceError/TypeError; `npm run build` exit 0.
+- Import rule (DEC-042-3) verified by grep: no component file imports another component file; all imports resolve to `./harness.js`, `./mocks.js`, or production `../X.js`.
+- `harness.ts`: counters module-private; `printSummary()` throws on failure (non-zero exit preserved).
+- `mocks.ts`: RAF overrides are module-scope side effects; `main.ts` imports `./tests/mocks.js` first.
+- README structure tree lists `src/tests/` with all 10 files.
+- DEV-042-1 (12 tests omitted by the DEC-042-6 table assigned by component ownership: 11/12/16→compression, 31-40→game, 55→leftWall, 67→rightWall) and DEV-042-2 (`shapeToKey`/`shapesEqual` → mocks.ts) judged legitimate: assignments match component ownership and the shared-const constraint.
 
-### AC 3: Existing movement tests remain semantically correct
+Notes:
 
-Status: Pass
-
-Evidence:
-
-- Verified by reading the existing movement tests and by the full-suite result. LeftWall chain-push tests (47/50/51) assert wall-column + same-row right-neighbor move together; right-wall tests (9/10/34) assert direct wall-column movement; Test 13 (rewritten in TASK-036) asserts (10..13,4) REMAIN, Test 48 asserts the disconnected block stays, Test 51 asserts the cross-row block stays. No test asserts that blocks left of the moving left wall are dragged during compression. Because the full suite passes (463/463), no stale assertion of the old buggy behavior survives (any such assertion would now fail).
-
-### AC 4: Full suite passes
-
-Status: Pass
-
-Evidence: `npx tsc --noEmit` exit 0; `node dist/main.js` 463/463, Failed: 0. Suite total rose 442 → 463 (+21 = 11 + 10 from Tests 68/69), matching the report.
-
----
-
-# Design Compliance
-
-Assessed against `compress-mechanism.md` and Plan v10.0 decisions.
-
-## BUG C (CompressionSystem) — COMPLIANT
-
-- Spec "移動対象の構築" (L27-37): movement target starts from blocks contacting the wall and expands to the RIGHT through occupied same-row cells. The implementation seeds at `leftWallX` and expands right only. Compliant.
-- Spec "停止条件" (L75-79): compression ends when any block in the target cannot move; the configuration is then finalized. The implementation's `canMoveRight`/abort path and the no-movement finalize branch in `compress()` (L98-104) implement this. Compliant.
-- The old left-expansion that pulled blocks behind the wall (the reported deformation) is fully removed.
-
-## BUG D (RightWall) — COMPLIANT
-
-- Spec "縦方向ループ" (L99): "壁に接触しているブロックは壁と一緒に移動する" — only blocks contacting the wall move with it. "Contacting" = at the wall's column (`this.x`). The implementation moves only `this.x` cells. A horizontally connected block at `x = this.x - 1` is not contacting the wall and is correctly left in place. Compliant.
-
-## DEC-036-1 (right-wall boundary) — JUSTIFIED AND NECESSARY
-
-- The packet pseudocode ("seed leftWallX, expand right") did not define behavior at the right-wall column. Without the boundary rule, a block at `x = rightWall.getX()` (15) would pass `canMoveRight` (its out-of-bounds right neighbor `field.get(16, y)` is `undefined`/falsy, so the "occupied" check fails to trip), and `moveRight` would write `field.set(16, y, true)` — extending the grid row out of bounds and dropping the block from `countBlocks()` (block loss). The boundary check (L195, L224) prevents this and matches the spec stopping condition.
-- Independently confirmed by Test 68f–68j (atomic abort, no block loss). This is the correct resolution of the one unspecified point.
-
-## DEC-036-2 (remove `wrapX` from `moveRight`) — CORRECT
-
-- `Field.wrapX` is a clamp, not a wrap (Field.ts L43-45). Removing the misleading call site is safe because `canMoveRight` now guarantees every target is in-bounds. Grep confirms `wrapX` no longer appears in `CompressionSystem.ts`.
-
-## Design Deviations
-
-- DEV-036-1 (right-wall boundary rule): legitimate — a necessary correctness rule for the unspecified boundary, documented with rationale and pinned by a test.
-- DEV-038-1 (dedicated regression tests overlap Tests 13/67): legitimate — the packet predates the re-authored Tests 13/67; the packet's Objective calls for a dedicated regression test, and each new test adds a scenario the existing test lacks (right-wall abort; vertical chain at wall). The overlap is intentional regression pinning and is disclosed (LIM-038-1).
+Static `assert(` occurrences (480) exceed the runtime count (473) because some calls sit in conditional/loop bodies — consistent with a verbatim move, not a defect.
 
 ---
 
 # Findings
 
-## CR-IT8-001
+## CR-IT9-001
 
-Severity: Low
+Severity:
 
-Category: Maintainability / Code Clarity
+Medium
 
-Description:
+Category:
 
-The `pushBlocksRight` loop (`src/CompressionSystem.ts` L147-157) can execute at most ONE movement per `compress()` call. After `moveRight`, every seeded block has moved to `x+1`; because blocks only move right and no block in the movement set ever sits at `x < leftWallX`, the seed column `leftWallX` is empty on the next `buildMovementSet(leftWallX)` call, so the loop terminates. The multi-iteration structure (which mirrors the spec's "repeat until can't move") is therefore vestigial in practice.
-
-Evidence:
-
-- `buildMovementSet` seeds only from `field.get(leftWallX, y)` (L176-184) and expands to `x+1` only (L194-201).
-- `moveRight` maps every cell to `{ x: cell.x + 1, y }` (L245-247) — no cell can return to column `leftWallX`.
-- In the default game flow `compress()` is only reached when `shouldCompress` is true (threshold 1 → `leftWallX >= rightWall.x - 1`), i.e. `leftWallX = 14`, where the contact block is already adjacent to the right wall and one step packs it there. So the single-pass behavior produces the correct result.
-
-Impact:
-
-No correctness defect. A future reader could reasonably expect multi-step packing within one `compress()` call (the loop shape suggests it), or attempt a misguided "fix" that changes the seed column to persist — which would reintroduce pulling blocks that are behind the wall. With a non-default `threshold > 1`, a contact block would move only one column instead of packing fully to the wall (not reachable in the default game).
-
-Recommendation:
-
-Add a brief comment in `pushBlocksRight` (or `buildMovementSet`) stating that re-seeding at a fixed `leftWallX` makes the loop single-pass in practice: the seed column is emptied after one move, so "repeat until can't move" terminates after at most one movement. No behavior change required.
-
----
-
-## CR-IT8-002
-
-Severity: Low
-
-Category: Documentation (cosmetic)
+Process / Version Control
 
 Description:
 
-The `@param` block of `RightWall.shiftVertical` is indented inconsistently within its JSDoc.
+Per-task commit discipline (the Risk-005 mitigation plan: "each subsequent task should be committed separately") was not held for TASK-040/042. Their code changes were committed together 2026-11-24 in `6ecd1b2` with the message "commit anyway" — ~2 months after task completion (2026-09-25). TASK-039 (`5b34bc2` + `c144a65`) and TASK-041 (`095fc7f`) were committed properly.
 
 Evidence:
 
-- `src/RightWall.ts` L53-65: the surrounding JSDoc lines use a 5-space + `*` prefix, but L61-64 use a 6-space + `*` prefix (`      * @param dy ...` vs `     * ...`). Introduced during the TASK-037 JSDoc rewrite.
+`git log`: `6ecd1b2 commit anyway` contains README.md, `src/CompressionSystem.ts`, `src/Game.ts`, `src/RightWall.ts`, `src/main.ts` (-2,914 lines) and all 10 `src/tests/` files — i.e., TASK-040 and TASK-042 squashed. No `TASK-040:`/`TASK-042:` commit exists.
 
 Impact:
 
-Cosmetic only. No behavioral or semantic effect; standard JSDoc tooling still parses the `@param` tag.
+Per-task `git diff` attribution — the stated purpose of the baseline — is lost for the cleanup+split pair; the commit message carries no task attribution; and the tree sat uncommitted for two months, which is exactly the Risk-005 exposure the baseline was meant to close. Mitigating: TASK-042 is a verbatim move, so the squashed pair is still reviewable as one coherent change, and no correctness is affected.
 
 Recommendation:
 
-Normalize L61-64 to the 5-space JSDoc prefix to match the rest of the block. No behavior change required.
+Adopt as a completion criterion: commit each task's code immediately at DONE with a `TASK-NNN:` prefixed message. (Advisory; the commits themselves are sound.)
+
+## CR-IT9-002
+
+Severity:
+
+Low
+
+Category:
+
+Dead code / plan-vs-packet inconsistency
+
+Description:
+
+`TestGame` is never instantiated by any test, and is imported-but-unused in two files. The RNG seam is therefore fully dormant.
+
+Evidence:
+
+`grep -rn "new TestGame" src/` → no matches. `TestGame` appears only at its definition (`src/tests/mocks.ts:34`) and in two unused imports (`src/tests/compression.test.ts:8`, `src/tests/leftWall.test.ts:8`). Additionally, the plan's Risk-IT9-04 mitigation states "Test 42 uses `TestGame` with the default LCG seed. The seam is exercised", but the TASK-040 packet Implementation Notes explicitly instruct the opposite ("Do NOT change any existing test to use `TestGame`"). The implementation followed the packet.
+
+Impact:
+
+None at runtime (dormant future-proofing, per Decision-040-3). The plan/packet contradiction could mislead a future reviewer into "fixing" Test 42 to use TestGame. The unused imports are noise that `tsc` does not flag (`noUnusedLocals` is off).
+
+Recommendation:
+
+Remove the two unused `TestGame` imports (one-line change, any future task). Treat the packet as authoritative: the seam is intentionally unexercised; the plan's Risk-IT9-04 mitigation text is the stale side.
+
+## CR-IT9-003
+
+Severity:
+
+Low
+
+Category:
+
+Scope drift / unreviewed production change
+
+Description:
+
+The review baseline (HEAD `036e54a` + dirty tree) contains Iteration-9-out-of-scope work that no reviewer has examined: `036e54a` "Add sound system, align design docs, port workflow agents" (2026-11-26) adds `src/SoundSystem.ts` (178 lines, wired into `Game` at 5+ call sites, README marks it "provisional"), touches `Game.ts` (+21), `game-design.md`, `AGENTS.md`; and 5 files are currently uncommitted (`.devcontainer/with_opencode/devcontainer.json`, `AGENTS.md`, three workflow docs).
+
+Evidence:
+
+`git show --stat 036e54a`; `git status --porcelain` (5 modified files); `grep SoundSystem src/tests/` → no matches (zero test coverage for SoundSystem).
+
+Impact:
+
+This review's green results (473/473, tsc, build) include the SoundSystem changes — the suite passes with them, but SoundSystem itself is untested and unreviewed. Not an Iteration 9 defect; flagged so the workflow does not silently absorb out-of-cycle production changes.
+
+Recommendation:
+
+Route the sound-system work through the normal Plan/Implement/Review cycle (or an explicit owner-waiver record), and commit or stash the dirty files before the next task baseline.
+
+## CR-IT9-004
+
+Severity:
+
+Low
+
+Category:
+
+Carry-over / dead file
+
+Description:
+
+`src/styles.css` remains orphaned — LIM-041-2 (raised in TASK-041) is still untriaged.
+
+Evidence:
+
+Re-verified this review: `grep -rn "styles.css" index.html vite.config.ts src/` → no matches. The file is tracked and appears in the README structure tree ("Game UI styles"), implying it is live.
+
+Impact:
+
+Minor confusion: the README advertises a styles file that nothing loads. The TASK-041 check correctly ignores CSS, so no build-gate impact.
+
+Recommendation:
+
+Triage in the next cleanup window: wire it in or delete it (and update the README tree accordingly).
 
 ---
 
 # Positive Observations
 
-- Both root-cause fixes are minimal deletions/re-targets of the exact offending code (left-expansion removed in both `CompressionSystem.buildMovementSet` and `RightWall.moveBlocksVertical`); no unrelated logic was touched, keeping the diff reviewable and low-risk.
-- DEC-036-1 correctly identified and closed a real out-of-bounds / block-loss hazard that the packet pseudocode left unspecified, and the hazard is pinned by a dedicated atomic-abort test (Test 68f–68j) — good defense-in-depth.
-- The regression tests (68/69) are self-contained and additive: each implements its AC scenario verbatim and adds one scenario the pre-existing behavioral test (13/67) does not cover, so coverage grows rather than duplicating silently (LIM-038-1 discloses the intentional overlap).
-- JSDoc across the changed classes was updated to describe the corrected algorithm (seed-at-wall + right-only expansion; wall-column-only vertical shift), so the code and its documentation no longer contradict each other.
-- The implement report's evidence (test counts 434→442→463, assertion breakdowns, DEC/DEV/LIM IDs) matches the independently observed state exactly, including the per-assertion test output for Tests 13/68/69.
+- The verbatim-move discipline held perfectly: 71 unique sections, exact 473-count identity, zero cross-component imports, mocks-first import order — the highest-risk task of the iteration (Risk-IT9-01) closed cleanly.
+- `check-dist.mjs` failure paths and cwd-independence were independently reproduced by this review, not merely accepted from the report — the CI deploy gate genuinely fails on a broken dist.
+- The harness keeps the failure contract: `printSummary()` throws, so `node dist/main.js` exits non-zero on any failure — preserved through the split.
+- The CR-IT8-001 comment + Test 70(a)/(b) pairing gives the compression single-step invariant a comment, a same-call pin, and a cross-call idempotency pin — good defense for Risk-BE-008 ahead of Iteration 10.
+- Honest reporting: DEC-041-IMPL-1/2 and LIM-041-2 (the packet's false `styles.css` assumption corrected during implementation) show the report-as-evidence culture working.
 
 ---
 
@@ -228,31 +230,42 @@ Normalize L61-64 to the 5-space JSDoc prefix to match the rest of the block. No 
 
 ## Requirement Compliance
 
-Summary: All 12 acceptance criteria across TASK-036/037/038 are met and independently verified. The two confirmed bugs (BUG C, BUG D) are fixed per spec; the full suite passes (463/463) with 0 TypeScript errors.
+Summary:
+
+All 38 task-level ACs (8 + 11 + 8 + 11) across the four packets are satisfied, verified against the live codebase. Plan-level Requirements (baseline excludes node_modules/dist; comment-only loop change; Test 70 pin; `randomSource()` seam; postbuild dist check incl. `entry.js`; thin entry + `src/tests/`; count-identity; README update) are all met.
 
 ## Design Compliance
 
-Summary: Implementation conforms to `compress-mechanism.md` (movement-target construction, movement judgment, simultaneous move, stopping condition, vertical-loop wall-slide rule) and to Plan v10.0 decisions 036-1/036-2/037-1. The one unspecified boundary case was resolved soundly and necessarily (DEC-036-1). Deviations DEV-036-1 and DEV-038-1 are legitimate and well-documented.
+Summary:
+
+Decisions 040-1..4, 041-1, 042-1..4 implemented as specified. The two documented task decisions (DEC-041-IMPL-1 path form, DEC-041-IMPL-2 no-Challenge) are accepted. DEV-042-1/2 grouping decisions are legitimate applications of the ownership/shared-const rules. The only design-level discrepancy found is internal to the plan itself (Risk-IT9-04 text vs. TASK-040 packet) — CR-IT9-002.
 
 ## Code Quality
 
-Summary: Clean, minimal, single-responsibility changes. Simultaneous-update pattern preserved (compute-then-apply) in both `moveRight` and `moveBlocksVertical`. No magic numbers introduced (boundary uses `rightWall.getX()`; row loops use `Field.ROWS`). Two Low cosmetic/clarity nits (CR-IT8-001, CR-IT8-002); no Critical/High/Medium defects.
+Summary:
+
+Clean. The split materially improves navigability (largest test file 784 lines vs. 2,903). Comments explain "why" (Risk-BE-008 guard, import-order rationale). Minor nits: two unused imports (CR-IT9-002); untested out-of-cycle SoundSystem module (CR-IT9-003).
 
 ## Test Coverage
 
-Summary: Strong. Direct unit coverage for both fixes (Tests 13, 67), dedicated regression coverage pinning the corrected invariants plus the previously-untested right-wall abort (Tests 68, 69), and unchanged Game-level integration tests (35/37/42/64) that still pass. The passing full suite is itself evidence that no stale assertion of the old buggy behavior remains. Residual gap: no test explicitly pins "exactly one column moved per `compress()` call" (see CR-IT8-001); this is implicitly covered by the final-position assertions.
+Summary:
+
+473/473, 71 sections, stable across 3 review runs; Test 70 adds the promised 10 assertions; no test logic altered by the split. Coverage gaps unchanged from prior iterations except SoundSystem (out of iteration scope, CR-IT9-003).
 
 ## Maintainability
 
-Summary: Good. Documentation and code agree. The one structural smell is the vestigial multi-iteration push loop (CR-IT8-001), which is correctly behaving but could mislead a future reader; a one-line comment would close the gap.
+Summary:
+
+Strongly improved: Debt-010 closed, per-component test ownership, single harness, single mocks module, automated dist gate in the CI build path. Residual maintainability items: CR-IT9-001 (commit discipline), CR-IT9-004 (orphaned CSS).
 
 ---
 
 # Review Notes
 
-- Verification was by independent source inspection + a fresh `npx tsc`/`node dist/main.js` run, not by `git diff`: the repository has no commit baseline (all files untracked, `git log` reports no commits), so file-level scope attribution per task (e.g. "TASK-038 touched only `src/main.ts`") could not be diff-verified. The net functional state (fixes in `CompressionSystem.ts`/`RightWall.ts`, tests in `main.ts`) is confirmed correct regardless.
-- Continue to treat the right-wall column as the hard horizontal boundary for compression; if the right wall's x ever becomes configurable or the field gains horizontal looping, DEC-036-1's `rightWall.getX()`-based boundary (rather than a `Field.COLS` literal) is the correct thing to keep.
-- Test determinism is a standing backlog item (Test 42's random spawns historically made the total vary 276–279); the current fixed 463 total is stable across the reviewer's runs, but this remains a future improvement, not an Iteration 8 concern.
+- Iteration 9 is a maintenance iteration; zero game-logic behavior changed. Confirmed by diff inspection of `CompressionSystem.ts` (comment only) and `Game.ts` (seam only, pre-SoundSystem).
+- The single-file artifact convention has now twice caused reference loss mid-cycle (this review started with `20_challenge.md` and `30_implement.md` holding other cycles' content). The Change Log survived as designed; finding-level detail in Change Log entries continues to be the mitigation.
+- For Iteration 10 (SRS rotation): the F-IT9-02 determinism premise (universal spawn collision) is recorded in Workflow Knowledge; Challenge F-IT10-05 already flags that changing rot-0 invalidates it. The `randomSource()` seam is the reproducibility hook for exactly that case — if Iteration 10 changes shapes, its tests should finally instantiate `TestGame`.
+- Before any compression-threshold change: the CR-IT8-001 comment + Test 70 must be updated first (Planning Guidance rule; re-affirmed).
 
 ---
 
@@ -260,15 +273,12 @@ Summary: Good. Documentation and code agree. The one structural smell is the ves
 
 Strengths:
 
-- Correct, spec-faithful fixes for both movement-target bugs with minimal, reviewable diffs.
-- A real out-of-bounds/block-loss hazard (unspecified in the packet) was caught, fixed, and regression-pinned.
-- Comprehensive, additive regression coverage; full suite green (463/463) with 0 TS errors.
+All four tasks meet their ACs under independent verification; the riskiest change (the split) is provably behavior-preserving; the new build gate demonstrably fails when it should.
 
 Risks:
 
-- CR-IT8-001: the single-pass push loop is vestigial and could mislead a future change (Low, non-blocking).
-- No other material risks identified for Iteration 8.
+Process, not code: commit discipline lapsed after the baseline (CR-IT9-001), and out-of-cycle production changes are entering the tree without review coverage (CR-IT9-003). Both should be corrected before Iteration 10 compounds them.
 
 Conclusion:
 
-PASS. All Iteration 8 acceptance criteria are met and independently verified; both bugs are fixed per spec; design decisions are justified. The 2 Low findings are non-blocking and are follow-up candidates. Iteration 8 is complete; per the Bird's Eye Rule (no READY/RUNNING/REVIEW/BLOCKED tasks remain, DONE tasks exist), the Bird's Eye Review Agent may now run.
+**Pass.** Iteration 9 (Quality Sweep) is complete: tasks DONE + review PASS. Findings CR-IT9-001..004 are non-blocking and recorded for the backlog. Per the Bird's Eye Rule, the Bird's Eye Review Agent may now run; the Iteration 10 Plan Agent dispatch (currently held) can proceed.

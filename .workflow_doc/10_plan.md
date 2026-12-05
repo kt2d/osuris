@@ -1,46 +1,55 @@
 # Plan
 
 Created By: Plan Agent
-Date: 2026-09-23
-Version: v11.0
-Iteration: 9 (Quality Sweep)
+Date: 2026-12-05
+Version: v12.0
+Iteration: 10 (Rotation Pivot Fix + Wall Kicks — Debt-002)
 
 ---
 
 # Objective
 
-Perform a quality sweep on the completed Iteration 8 codebase:
+Fix Debt-002 (rotation origin) and add wall kicks, per the owner-selected Iteration 10 scope (owner, 2026-11-24: "SRS-style rotation with wall kicks"; owner directive 2026-12-05: finish Iteration 10):
 
-1. Establish the git baseline (Risk-005) — the repository has zero commits.
-2. Clean up accumulated Low-severity findings (CR-IT5-001, CR-IT8-001, CR-IT8-002).
-3. Add determinism hardening to the test suite (LIM-021-2 re-scoped per Challenge F-IT9-02).
-4. Add an automated dist-output verification script (CR-IT3-002).
-5. Split `src/main.ts` (2,903 lines / 463 assertions) into component test files (Debt-010).
-
-This iteration is maintenance: no game logic changes, no new features.
+1. Re-center the rotation pivot so rotation stops being an unintended movement channel — in particular the verified O-piece orbit (each press translates the 2×2 block one cell; Challenge F-IT10-01).
+2. Add a minimal, deterministic, custom kick table so rotations blocked by fixed blocks can be rescued, under the TASK-031 `minAllowedX` stranding invariant.
+3. Re-pin Tests 2 / 3 / 65 and add new deterministic pins (Test 71+).
+4. Update `game-design.md` in the same work (AGENTS.md: same-work spec update) to describe kick semantics and record the interpretation.
+5. Clean the working tree and enforce commit-at-DONE (`TASK-NNN:`) for every Iteration 10 task (entry conditions 1/3, Risk-006).
 
 ---
 
-# Current Baseline
+# Current Baseline (verified live 2026-12-05)
 
-- Current iteration before this plan: Iteration 8 (Compression System Fix), COMPLETE.
-- Current test suite: 463/463 assertions, Failed: 0.
-- Current build: `npx tsc` 0 errors; `npm run build` succeeds.
-- Git: zero commits; index contains 1,655 staged files (including ~1,560 under `node_modules/` and `dist/`).
-- `.gitignore`: contains `.DS_Store` and `opencode.json` only.
+- Iteration 9 COMPLETE (Code Review PASS 2026-11-26; Bird's Eye Review Healthy 2026-11-26).
+- Suite: 473 assertions, 71 sections, `Failed: 0` (Challenge Verification Ledger, live run).
+- `src/ActivePiece.ts`: rotation `(x,y) -> (y,-x)` about piece-local `(0,0)`; `getBaseShape` = rot-0; callers of `rotateShape`: internal only (`getShape`, `wouldRotateCollide`).
+- `Game.processInput` (Game.ts:381): sole production caller — `activePiece.rotate(this.leftWall.getX() + 1)`.
+- Git: tree DIRTY — 7 modified files (`.workflow_doc/*` ×5, `.devcontainer/with_opencode/devcontainer.json`, `AGENTS.md`). Entry condition (1) unmet → TASK-043.
+- Challenge report: `.workflow_doc/20_challenge.md` (F-IT10-01..08, ALT-A/B/C/D, A-IT10-01..04). All six design questions answered.
+
+---
+
+# Entry Conditions (Bird's Eye 2026-11-26, BE-013/014) — Disposition
+
+| # | Condition | Disposition in this plan |
+|---|---|---|
+| 1 | Clean the tree (dirty files committed/stashed) | **TASK-043** commits all dirty workflow/config files with a `TASK-043:` message. |
+| 2 | SoundSystem disposition (Debt-011) before Iteration 10 Code Review certifies green | **Retroactive review cycle**: Iteration 10 Code Review scope explicitly includes the out-of-cycle production change `036e54a` (SoundSystem.ts + Game wiring). Decision recorded in Decision-IT10-5. Owner-waiver not fabricated (notification channel stopped; no owner wait permitted by directive). |
+| 3 | Commit-at-DONE with `TASK-NNN:` message as an AC of EVERY task | Included verbatim as an AC in TASK-043/044/045; Row collection checks clean tree + task commit. |
+| 4 | Plan carries the F-IT10-01..08 map verbatim; packets carry the relevant findings verbatim | F-IT10 map reproduced in this plan (§ Challenge Map Carried) and the applicable findings restated verbatim-in-substance in each packet (predicates, re-pin list, kick-axis framing, coordinate rules). |
 
 ---
 
 # Requirements
 
-- The git baseline must exclude `node_modules/` and `dist/` from the initial commit.
-- The `pushBlocksRight` single-pass loop must carry a clarifying comment (do NOT change loop semantics — Risk-BE-008).
-- The "one column moved per `compress()` call at threshold 1" invariant must be pinned in a test (Test 70).
-- `Game` must expose a `protected randomSource(): number` seam; `TestGame` subclass overrides it with a seeded LCG.
-- The dist-output verification must run as part of `npm run build` (postbuild) and check both `dist/index.html` content and `dist/entry.js` existence.
-- `src/main.ts` must be split into component test files under `src/tests/` while preserving the `npx tsc && node dist/main.js` entry flow.
-- All 463 assertions must still pass after the split (count-identity).
-- README must be updated to reflect the new test structure and remove the stale variance note.
+- Rotation of the O-piece must be a visual identity (no translation, SRS-consistent).
+- rot-0 base shapes must remain byte-identical (`git diff` on `getBaseShape` empty) — all Tier-2 spawn/fixed pins (Tests 31/42/43/64/66, F-IT9-02 premise) survive untouched.
+- Every rotation candidate (base + kicks) must satisfy the TASK-031 predicate: all cells `x >= minAllowedX` AND `!cellsCollide` on wrapped cells.
+- Kick candidates: fixed table order, first valid wins, none valid → soft block (return `false`, zero mutation, rotation unchanged).
+- Kicks live exclusively inside `ActivePiece.rotate()`; no kick/rotation path in `LeftWall`/`CompressionSystem`; `Game.ts:381` call site unchanged.
+- `game-design.md` updated in the kick task (completion criterion, AGENTS.md).
+- Per-task commit at DONE with `TASK-NNN:` message; tree clean at collection.
 
 ---
 
@@ -48,390 +57,164 @@ This iteration is maintenance: no game logic changes, no new features.
 
 ## In Scope
 
-- `.gitignore` — extend with `node_modules/`, `dist/`.
-- Git index — clear and re-stage for the baseline commit.
-- `src/main.ts` — remove dead tolerance (CR-IT5-001), add `TestGame` class, add Test 70, split into component files.
-- `src/CompressionSystem.ts` — add clarifying comment to `pushBlocksRight` (CR-IT8-001).
-- `src/RightWall.ts` — fix JSDoc indentation (CR-IT8-002).
-- `src/Game.ts` — add `protected randomSource(): number` seam.
-- `src/tests/` (new directory) — `harness.ts`, `mocks.ts`, 8 component `*.test.ts` files.
-- `scripts/check-dist.mjs` (new) — dist-output verification script.
-- `package.json` — append check script to `postbuild`.
-- `README.md` — update test count note (remove variance note) and structure tree (add `src/tests/`).
-- `.workflow_doc/` — this plan, task packets, project state, next actions.
+- `src/ActivePiece.ts` — explicit 28-state rotation table (rot-0 unchanged), centered-pivot semantics, kick candidate loop, kick table as named constants.
+- `src/tests/activePiece.test.ts` — re-pin Tests 2, 3, 65; new Test 71 (state set + O identity + seam).
+- `src/tests/game.test.ts` (or the owning component file) — new Test 72 (kick selection at ActivePiece level) and game-level post-fix ROTATE no-op pin.
+- `game-design.md` — アクティブピース section: kick semantics + interpretation record.
+- Git hygiene: commit dirty tree (TASK-043); per-task commits.
+- `.workflow_doc/` artifacts (plan, packets, state, next actions).
 
 ## Out of Scope
 
-- Changing `pushBlocksRight` loop semantics (comment only; Risk-BE-008).
-- Adding new piece types, grid sizes, or gameplay features.
-- SRS-style rotation (Debt-002 — future iteration).
-- Changing the compression threshold or post-compression wall reset behavior.
-- External test frameworks (Constraint-001: no external libraries).
-
----
-
-# Assumptions
-
-- The assertion count is 463 before any changes in this iteration.
-- Test 42 is deterministic under current code (Challenge F-IT9-02 verified: spawn collision is universal across all piece-kind pairs).
-- The ESM module evaluation order guarantees that `mocks.js` side effects (RAF overrides) execute before any component test body (Challenge F-IT9-07 verified).
-- No cross-section shared variables exist beyond the harness counters and mocks (Challenge F-IT9-07 verified by full main.ts read).
-- `tsconfig.json` (`rootDir: ./src`, `include: src/**/*`) already covers `src/tests/` without modification.
-- `package-lock.json` must be committed (CI runs `npm ci`).
-- `opencode.json` is already in `.gitignore` (contains internal provider URLs) — do not commit.
-
----
-
-# Constraints
-
-- Constraint-001: No external libraries (HTML, CSS, TypeScript, Canvas API only).
-- Constraint-002: Logic/Rendering separation (test files may use mocks but must not couple logic to rendering).
-- Risk-BE-008: Do NOT change `pushBlocksRight` loop semantics; comment + pin test only.
-- TypeScript ES modules with `.js` import extensions.
-- No magic numbers in changed logic.
-- Comments explain "why", not "what".
+- rot-0 shape changes / full SRS state set (ALT-A rejected — Decision-IT10-1).
+- Counterclockwise rotation; any new input.
+- The visual CW/CCW handedness question (Observation-IT10-01 below) — owner decision, backlog.
+- Any change to `LeftWall`, `RightWall`, `CompressionSystem`, `Field`, `Renderer`, `SoundSystem`.
+- Compression threshold / wall reset semantics (Risk-BE-008).
+- SoundSystem unit tests (deferred to the retroactive review's judgment — Decision-IT10-5).
 
 ---
 
 # Design Decisions
 
-## Decision-042-1: Module-scope execution (verbatim move, NOT function-wrapping)
+## Decision-IT10-1: Pivot fork = ALT-B (keep rot-0 byte-identical; re-center rot-1..3; custom kick table)
 
-Priority: Required
+Priority: **Required**
 
-Description:
-
-Each component test file is a flat ES module whose body executes top-to-bottom at import time. Tests are NOT wrapped in functions or registered to a central runner. The `section()` and `assert()` calls execute at module evaluation time.
+Description: Adopt Challenge ALT-B. `getBaseShape` unchanged. Rotations 1–3 are redefined per piece as a true 90° turn about a per-piece visual center, expressed as an explicit integer offset table (§ Rotation State Table below, machine-verified 2026-12-05). Kick table authored in codebase coordinates (candidate 1 = `(0,0)`).
 
 Rationale:
+- Directly fixes Debt-002's stated impact (I swing, O orbit — F-IT10-01 verified live). The O-piece becomes identity at all rotations.
+- Keeps rot-0 byte-identical → zero Tier-2 impact: spawn pins (Tests 31/43/64), the F-IT9-02 Test 42 determinism premise (rot-0 overlap universality), Test 66 (T fixed at rot-0) all survive without re-verification. `TestGame` remains dormant (entry-condition trigger "if rot-0 changes" does not fire).
+- ALT-A (full SRS states) rejected: changes rot-0 (e.g. T stem flips), triggering the full Tier-2 re-verification of the 473/71 baseline for no benefit this project needs (no CCW, no replays, no gravity — most of SRS's rationale).
+- ALT-C (pivot only, kicks deferred) rejected: the owner-selected scope explicitly names "with wall kicks"; deferring them under-reports the selected scope.
+- ALT-D (kicks only) rejected per F-IT10-01: kicks fire only on blocked rotations; the named UX problem survives.
+- Verified property (script, 2026-12-05): every new state is translation-equivalent to the current same-index state, so the state *cycle* (which orientation follows which) is unchanged — only origin anchoring changes.
 
-This is the verbatim move of the existing main.ts structure. Wrapping tests in functions would change the execution model, introduce a registration API, and risk subtle timing/ordering differences. The existing pattern (module-scope execution) is proven and simple. ESM guarantees that imported modules evaluate before the importing module body, in import order, so `main.ts` importing `./tests/mocks.js` first guarantees RAF overrides exist before any test body runs.
+## Decision-IT10-2: Kick axis set = x + y, minimal uniform table (owner-visible)
 
-## Decision-042-2: `main.ts` becomes a thin entry point
+Priority: **Required** — this is the F-IT10-03 owner-visible decision, made here and surfaced for owner override at collection.
 
-Priority: Required
-
-Description:
-
-`src/main.ts` after the split contains only:
-
-```ts
-import './tests/mocks.js';
-import './tests/game.test.js';
-import './tests/activePiece.test.js';
-import './tests/compression.test.js';
-import './tests/leftWall.test.js';
-import './tests/rightWall.test.js';
-import './tests/input.test.js';
-import './tests/renderer.test.js';
-import './tests/effects.test.js';
-import { printSummary } from './tests/harness.js';
-
-printSummary();
-```
-
-The `printSummary()` call is the last statement. It preserves the exact summary format and throws on failure (so `node dist/main.js` exits non-zero).
+Description: Kick table (codebase coordinates, y-down): `[(0,0), (+1,0), (0,-1), (0,+1)]` — base, right one, up one, down one. One uniform table for all 7 pieces (O's identity states make its base candidate valid whenever rotation succeeds at all, so O never exercises a non-zero kick — no special-casing). No `(-1,0)` kick.
 
 Rationale:
+- The owner selected "SRS-style rotation **with wall kicks**" (2026-11-24). F-IT10-03 records that the scope selection authorizes the direction; the consequence (kicks can reposition the piece = new movement ability vs. game-design.md:46) is therefore accepted, and the same work updates the spec (F-IT10-03 / A-IT10-01).
+- y-only would make kicks nearly vestigial: under ALT-B states, wall-blocked rotations disappear entirely (see Decision-IT10-3), so kicks only ever fire against fixed blocks; y-only rejects side-slips that are the classic rescue.
+- No `(-1,0)`: keeps the added movement strictly rightward-or-vertical — a kick can never move the piece *toward* the wall (strictly reduces the stranding/tightness surface and keeps the balance delta legible). Rescue power lost is small (the wall-blocking case no longer exists).
+- Reversal cost is one table row: if the owner rejects x-kicks at collection, removing `(+1,0)` (and the two kick pins that depend on it) is the entire revert.
+- Framed for the owner here, not silently: x-kick = repeated rotate-against-block is a rightward nudge verb (F-IT10-03 worked example applies to blocks rather than the wall after Decision-IT10-3).
 
-This keeps the documented `npx tsc && node dist/main.js` flow unchanged. The import order is explicit: mocks first (RAF overrides, test doubles), then component files (order among components does not matter — no cross-file shared state), then summary.
+## Decision-IT10-3: Explicit 28-state table; consequence — rotation never reaches left of origin
 
-## Decision-040-1: RNG seam via protected method override
+Priority: **Required**
 
-Priority: Required
+Rotation State Table (authoritative; derived 2026-12-05 by `state_r = R^r(base − c) + c` with `R(x,y) = (y,−x)` and per-piece centers `c`: I `(1.5,0.5)`, O `(0.5,0.5)`, T `(1,0)`, S `(1,0)`, Z `(1,0)`, J `(1,1)`, L `(1,1)`; machine-verified: all-integer, no duplicate cells, rot-0 == current base exactly, group-consistent (`state_{r+1} = R(state_r)` about `c`), each new state translation-equivalent to the current same-index state):
 
-Description:
+| Piece | rot-0 (unchanged) | rot-1 | rot-2 | rot-3 |
+|---|---|---|---|---|
+| I | (0,0)(1,0)(2,0)(3,0) | (1,-1)(1,0)(1,1)(1,2) | (0,1)(1,1)(2,1)(3,1) | (2,-1)(2,0)(2,1)(2,2) |
+| O | (0,0)(1,0)(0,1)(1,1) | identical to rot-0 | identical to rot-0 | identical to rot-0 |
+| T | (0,0)(1,0)(2,0)(1,1) | (1,-1)(1,0)(1,1)(2,0) | (0,0)(1,0)(2,0)(1,-1) | (0,0)(1,0)(1,-1)(1,1) |
+| S | (1,0)(2,0)(0,1)(1,1) | (1,-1)(1,0)(2,0)(2,1) | (0,0)(1,0)(1,-1)(2,-1) | (0,-1)(0,0)(1,0)(1,1) |
+| Z | (0,0)(1,0)(1,1)(2,1) | (1,0)(1,1)(2,-1)(2,0) | (0,-1)(1,-1)(1,0)(2,0) | (0,0)(0,1)(1,-1)(1,0) |
+| J | (0,0)(0,1)(1,1)(2,1) | (1,0)(1,1)(1,2)(0,2) | (0,1)(1,1)(2,1)(2,2) | (1,0)(1,1)(1,2)(2,0) |
+| L | (2,0)(0,1)(1,1)(2,1) | (0,0)(1,0)(1,1)(1,2) | (0,1)(0,2)(1,1)(2,1) | (1,0)(1,1)(1,2)(2,2) |
 
-Add `protected randomSource(): number { return Math.random(); }` to `Game`. Replace the direct `Math.random()` call at `Game.ts:410` with `this.randomSource()`. In the test harness, `TestGame extends Game` overrides `randomSource()` with a seeded LCG (mirroring the `TestLeftWall.currentTimeMillis()` / `TestEffectSystem.currentTimeMillis()` pattern).
+Implemented as an explicit named constant table (`ROTATION_STATES`); `rotateShape` becomes unused and is removed (grep-verified sole callers are internal).
 
-Rationale:
+Rationale + consequence:
+- Explicit table = no floating centers in logic, deterministic, pinnable (F-IT10-04: table and states authored as one coherent set in codebase coordinates; no SRS copy).
+- **Consequence (verified: min x-offset over all 28 states = 0):** no rotation state places a cell left of the piece origin. Since a live piece always has `origin ≥ wallX + 1` (else it would already be fixed), wall-blocked rotations disappear — stranding becomes structurally impossible via rotation. The `minAllowedX` predicate is still applied to every candidate (defense in depth, F-IT10-02 invariant; Test 65 re-pins it with direct calls). Task packets must state this so the Implement Agent does not "wonder" why 65c's original scenario cannot fail anymore, and does not delete the predicate.
+- Test 65c is re-derived (per F-IT10-05: keep the four-scenario structure, coordinates are incidental): pin (a) blocked rotation via a direct `minAllowedX > origin` call with unchanged rotation state; (b) strict `<` boundary allowed (`cell.x == minAllowedX`); (c) data pin "no rotation state of any piece has a negative x offset" + wall-adjacent rotation allowed; (d) no-arg backward compat (unchanged semantics).
 
-This matches the project's established override-the-test-double pattern (DEV-027-1, DEV-028-1). A constructor parameter would widen the production API surface for a test-only concern. The seam is `protected`, so it does not appear in the public API.
+## Decision-IT10-4: API and guardrails (F-IT10-06 / F-IT10-08)
 
-## Decision-041-1: Standalone dist-check script wired to postbuild
-
-Priority: Required
-
-Description:
-
-Create `scripts/check-dist.mjs` (plain Node ESM, no dependencies). Wire it into `package.json` `postbuild`:
-
-```json
-"postbuild": "cp index.html dist/ && sed -i 's|src=\"./src/entry.js\"|src=\"entry.js\"|' dist/index.html && node scripts/check-dist.mjs"
-```
-
-The script checks:
-1. `dist/index.html` exists.
-2. `dist/index.html` contains `src="entry.js"` (the sed-rewritten form).
-3. `dist/entry.js` exists (F-IT9-05: the sed rewrite is only half the contract; tsc must have emitted `entry.js`).
-
-Paths are resolved from the script's own URL (`new URL('../dist/index.html', import.meta.url)`), not cwd.
-
-Rationale:
-
-The standard verification flow `npx tsc && node dist/main.js` does NOT run postbuild, so a suite-internal dist check would break that flow. Wiring to postbuild means `npm run build` (used by CI deploy) catches dist problems, while the test flow remains unaffected. F-IT9-05 confirmed this wiring is sound and the Vite flows are unaffected.
-
-## Decision-040-2: Test 70 scope (Challenge F-IT9-04 disposition)
-
-Priority: Required
+Priority: **Required**
 
 Description:
+- `rotate(minAllowedX = -Infinity)` and `wouldRotateCollide(minAllowedX = -Infinity)` keep signatures and semantics; `wouldRotateCollide` = "no candidate is valid"; `rotate` = "apply first valid candidate (kick offset + rotation advance), else no-op `false`".
+- Candidate-validity predicate, verbatim in packets (F-IT10-02): **a candidate is valid iff (all candidate cells `x >= minAllowedX`) AND (all candidate cells pass `cellsCollide` — in-bounds x via `isValidPosition`, no occupied cell, y wrapped). Candidates are tried in fixed table order, first valid wins; none valid → return `false`, zero mutation, rotation unchanged.**
+- y wraps exactly once via `Field.wrapY` on candidate cells (single source of truth). No candidate de-duplication needed: ±1 offsets at ROWS=8 cannot map two table candidates to the same cell.
+- Kicks evaluated exclusively inside `ActivePiece.rotate()`/`wouldRotateCollide()`. `Game.ts:381` unchanged. No kick path in `LeftWall`/`CompressionSystem`; the same-tick chain push stays untouched. Fix-at-contact structurally excludes post-contact kicks (frame order: input before wall tick; fix nulls both references) — pinned by a new game-level assertion (ROTATE after fix = no-op).
+- `Game.ts:382` plays `'rotate'` only when `rotate()` returns true — unchanged: a successful kick counts as a rotation (one blip).
 
-Test 70 has two sub-scenarios:
-- **(a)** Chain at cols 11..14, `compress(14)` → exactly one column moved (14→15; 11..13 stay). This is a near-duplicate of Test 68's assertions 68b-68e but is kept as an explicit same-call single-step pin (cheap, self-documenting).
-- **(b)** Second `compress(14)` with `onLeftWallReset = null` → no movement (empty movement set), field unchanged, returns `true`. This is genuinely new coverage (cross-call idempotency of the no-movement path).
+## Decision-IT10-5: SoundSystem disposition (entry condition 2) = retroactive review
 
-Rationale:
+Priority: **Required**
 
-Challenge F-IT9-04 verified both scenarios work as described. (a) is redundant with Test 68 but serves as a focused invariant pin for the CR-IT8-001 comment. (b) is the new coverage: it pins that a second `compress()` call at the same wall position is a safe no-op (field unchanged, returns true, no state corruption).
+Description: Iteration 10 Code Review scope explicitly includes a retroactive review of out-of-cycle commit `036e54a`'s production scope (`src/SoundSystem.ts`, Game wiring, README provisional marking). The reviewer's verdict covers it, satisfying Debt-011/Risk-007's "retroactive review cycle or owner-waiver record" condition without an owner wait. Whether Debt-011's suggested unit tests are required is the reviewer's call; if required, they become a follow-up task, not silently skipped.
 
-## Decision-040-3: LIM-021-2 re-scoped as determinism hardening
+Rationale: The notification channel is stopped (owner order 2026-12-05) and the owner directive is "finish Iteration 10"; fabricating a waiver is not available. A retroactive review is the workflow-native alternative named by Risk-007's mitigation.
 
-Priority: Required
+## Observation-IT10-01: "Clockwise" handedness (flagged, out of scope)
 
-Description:
-
-The original premise ("Test 42's random piece spawns cause variable assertion count 276↔279") is **false for current code** (Challenge F-IT9-02: spawn collision is universal — every rotation-0 shape overlaps the fixed piece at x=6..9, y=4..5, so the next spawn always fails → GAME_OVER → the count is already deterministic). The task is re-scoped as **determinism hardening / future-proofing**: add the `randomSource()` seam so that any future change to spawn logic or piece shapes cannot silently reintroduce nondeterminism.
-
-The assertion total will NOT change. The AC is "same total before and after."
-
-Rationale:
-
-The seam is still worth adding: it future-proofs against piece-shape changes, spawn-position changes, or Game logic changes that could make the collision non-universal. The cost is minimal (one method + one subclass override). The AC must not hard-code 463 — the Implement Agent captures the pre-change count at execution time.
-
-## Decision-042-3: Component test file grouping (8 files, F-IT9-06 applied)
-
-Priority: Required
-
-Description:
-
-| File | Tests | Rationale |
-|---|---|---|
-| `game.test.ts` | 1, 34, 36, 42, 43, 44, 45, 46, 64 | Game state machine, full-flow integration |
-| `activePiece.test.ts` | 2, 3, 6, 14, 15, 65 | ActivePiece unit tests; Test 6 merged in (F-IT9-06) |
-| `compression.test.ts` | 7, 8, 13, 41, 68, 70 | CompressionSystem behavior |
-| `leftWall.test.ts` | 4, 5, 5b, 47-54, 56, 62, 66 | LeftWall + BFS chain push |
-| `rightWall.test.ts` | 9, 10, 69 | RightWall vertical shift |
-| `input.test.ts` | 17-22 | InputManager (shares `actions` module-scope const) |
-| `renderer.test.ts` | 23-30, 60, 61 | Renderer (shares `testField`/`testPiece`/`testLeftWall`/`testRightWall`) |
-| `effects.test.ts` | 57-63 | EffectSystem |
-
-Shared infrastructure:
-- `harness.ts`: `assert()`, `section()`, counters, `printSummary()`.
-- `mocks.ts`: `TestLeftWall`, `TestGame`, `MockCanvas`, `MockRenderContext`, `MockRenderCanvas`, `MockGameCanvas`, RAF overrides, `gameTick`/`gameTicks`.
-
-Rationale:
-
-Grouping is driven by (1) module-scope variable sharing (tests that share a `const` must be in the same file) and (2) component ownership. F-IT9-06: Test 6 (ActivePiece vertical wrapping) is merged into `activePiece.test.ts` rather than a misnamed `field.test.ts`. The `actions` const (Tests 17-22) and the `testField`/`testPiece`/`testLeftWall`/`testRightWall` consts (Tests 23-30, 60, 61) force the input and renderer groupings respectively.
-
-## Decision-042-4: Import rule for component test files
-
-Priority: Required
-
-Description:
-
-Component test files import **only** from `./harness.js` and `./mocks.js`. They never construct mocks directly. Mocks are never imported from component files into other component files.
-
-Rationale:
-
-F-IT9-07: without this rule, the Implement Agent may write a test file that uses a mock without importing it (runtime `ReferenceError` that `tsc` does not catch) or create circular dependencies between component files. The rule makes the dependency graph a strict DAG: `main.ts` → `mocks.js` + component files; component files → `harness.js` + `mocks.js`.
+The existing rotation math `(x,y)->(y,-x)` on a down-positive screen turns pieces visually **counterclockwise** (e.g. T stem: down → east), while `game-design.md:46/110` say 90° clockwise. Unflagged in all 9 prior iterations; not raised by the Challenge cycle. Per AGENTS.md (ambiguous spec words: minimal interpretation, raise questions, do not silently change behavior), Iteration 10 **preserves the current state cycle** (all 21 new states are translation-equivalent to the current same-index states). The handedness question is recorded for owner decision; if the owner later rules "visually clockwise", the flip is mechanical: swap the rot-1 and rot-3 columns of the state table (kicks are symmetric) and re-pin. Backlog entry added.
 
 ---
 
-# Challenge Summary
+# Challenge Map Carried (F-IT10-01..08 — per entry condition 4)
 
-Challenge Agent report: `.workflow_doc/20_challenge.md` (2026-09-23).
+- **F-IT10-01 (High):** kicks do not fix Debt-002; the pivot is the root cause; O-piece rotation verified to translate the 2×2 one cell per press (unpinned exploit). Origin fork ALT-A/B/C must be decided explicitly. → **Accepted.** Decision-IT10-1 = ALT-B; O identity pinned (Test 71).
+- **F-IT10-02 (High):** `minAllowedX` must bind every kick candidate exactly as it binds the base rotation (behind-wall cells strand per DEC-036-1; `x<0` cells silently lost via `Field.set`). Predicate stated verbatim; fixed table order; first-match-wins; none-valid → soft block, zero mutation. → **Accepted verbatim** into Decision-IT10-4 and the TASK-045 packet.
+- **F-IT10-03 (Medium):** any x-kick is a de facto rightward-nudge movement ability (game-design.md:46 "rotation only") → gameplay change; `game-design.md` update is a completion criterion of the kick task; kick-axis set must be owner-visible. → **Accepted.** Decision-IT10-2 (x+y chosen, owner-visible, revert path stated); spec update is an AC of TASK-045.
+- **F-IT10-04 (Medium):** do not copy SRS tables (y-axis sign inverted vs. codebase; clockwise-only needs 4 transitions; SRS offsets valid only in the SRS frame). Author in codebase coordinates as named constants, candidate 1 = `(0,0)`. → **Accepted.** Table authored here; uniform 4-candidate table used for all transitions/families — recorded as accepted-with-modification: Challenge suggested per-family tables (JLSTZ/I); with our minimal rescue set and translation-equivalent states, a single uniform table is provably sufficient and simpler (F-IT10-04's constraints — no SRS copy, codebase coords, candidate 1 = (0,0), 4 transitions — all satisfied).
+- **F-IT10-05 (Medium):** Tests 2/3/65 need coordinate re-pins under any pivot change (keep 65's four-scenario structure and semantics); survivors 33/6/31/43/64/66; Tier-2 (rot-0 change) invalid — ALT-B keeps rot-0, so spawn-overlap re-verification is NOT required; `TestGame` stays dormant. New tests at Test 71+; ActivePiece-level deterministic pins. → **Accepted.** AC in TASK-044/045.
+- **F-IT10-06 (Low):** keep kicks inside `ActivePiece.rotate()`; no wall-layer kick path; chain push untouched; pin post-fix ROTATE no-op. → **Accepted** (Decision-IT10-4; pin in TASK-045).
+- **F-IT10-07 (Low):** seam-crossing kicks consistent with existing wrapY behavior; wrap once via `Field.wrapY`; no de-dup needed at ±1/ROWS=8; add seam pins. → **Accepted** (Decision-IT10-4; seam pins in Test 71/72).
+- **F-IT10-08 (Low):** keep `rotate(minAllowedX)` / `wouldRotateCollide(minAllowedX)` signatures, `-Infinity` default, soft-block semantics, fixed candidate order; `Game.ts:381` unchanged. → **Accepted** (Decision-IT10-4).
 
-## F-IT9-01: Git index already contains node_modules/dist (High)
+Assumptions A-IT10-01..04 accepted; A-IT10-03's interpretation cluster (spec "壁が接触するまで何度でも回転できる" coexists with TASK-031 soft block + kick predicate) is recorded in the `game-design.md` update text required by TASK-045.
 
-Summary: The index has 1,560 staged files under `node_modules/`/`dist/`; `.gitignore` will not remove them.
+---
 
-Disposition: **Accepted**
+# Tasks
 
-Reason: Verified against the live repo. TASK-039 now explicitly clears the index before the baseline commit.
+| TASK-ID | Title | Priority | Depends | Owner task type |
+|---|---|---|---|---|
+| TASK-043 | Tree hygiene: commit dirty files, capture baseline | High | — | git/workflow-docs only |
+| TASK-044 | Rotation pivot re-center: 28-state table + re-pin Tests 2/3/65 + Test 71 | High | TASK-043 | code + tests |
+| TASK-045 | Wall-kick table + candidate loop + game-level guard pin + `game-design.md` update | High | TASK-044 | code + tests + spec |
+| Code Review (Iteration 10) | Full IT10 scope + retroactive review of `036e54a` | — | TASK-045 | reviewer |
 
-## F-IT9-02: Test 42 nondeterminism premise is wrong (Medium)
+Execution order: **TASK-043 → TASK-044 → TASK-045 → Code Review**. (Sequential by design: 044 and 045 touch the same tests; separate commits per Challenge rec 7 so a kick regression bisects cleanly.)
 
-Summary: Test 42 is deterministic under current code (spawn collision is universal). The 276↔279 variance is a stale historical observation.
+Every task's ACs include: commit at DONE with `TASK-NNN:` message; `git status` clean at collection (Risk-006 / entry condition 3).
 
-Disposition: **Accepted**
+---
 
-Reason: Verified by tracing all 7 shapes against all 7. TASK-040.5 re-scoped as determinism hardening; AC is "same total before and after," not a specific count.
+# Assumptions
 
-## F-IT9-03: TASK-042 ACs stale/ambiguous (Medium)
-
-Summary: "70 sections" becomes 71 after Test 70; count-identity AC needs a baseline capture step.
-
-Disposition: **Accepted**
-
-Reason: TASK-042 ACs now reference "the same set of section headers as the pre-split baseline" and require an explicit count-capture step.
-
-## F-IT9-04: Test 70(a) duplicates Test 68 (Low)
-
-Summary: (a) is a near-duplicate of 68b-68e; (b) is genuinely new.
-
-Disposition: **Accepted**
-
-Reason: Both kept. (a) serves as a focused invariant pin paired with the CR-IT8-001 comment. (b) is the new cross-call idempotency pin.
-
-## F-IT9-05: Dist check — add entry.js, cwd-independent paths (Low)
-
-Summary: Also assert `dist/entry.js` exists; resolve paths from script URL; note CI blast radius.
-
-Disposition: **Accepted**
-
-Reason: All three recommendations incorporated into TASK-041.
-
-## F-IT9-06: field.test.ts misnamed (Low)
-
-Summary: Test 6 tests ActivePiece, not Field. A `field.test.ts` would mislead readers.
-
-Disposition: **Accepted**
-
-Reason: Test 6 merged into `activePiece.test.ts`.
-
-## F-IT9-07: Module-scope execution verified safe; import rule needed (Low)
-
-Summary: ESM ordering is correct; no cross-section shared variables beyond harness/mocks. The import rule must be explicit in the packet.
-
-Disposition: **Accepted**
-
-Reason: Decision-042-4 codifies the import rule. Written into the TASK-042 packet.
-
-## F-IT9-08: TestGame pattern correct; future clock-seam trap noted (Low)
-
-Summary: The override pattern is correct. Future tests driving the wall via `tick()` must also override the clock seam.
-
-Disposition: **Accepted**
-
-Reason: Noted in TASK-040 implementation notes. No action needed now.
+- Baseline 473 assertions / 71 sections / `Failed: 0` at plan time (Challenge ledger).
+- The 21 non-zero states in Decision-IT10-3's table were machine-derived and verified on 2026-12-05 (integrality, uniqueness, rot-0 identity, group consistency, translation-equivalence). The table is the single authority for the packet; the derivation rule is for reviewer regeneration.
+- rot-0 unchanged ⇒ `TestGame` stays dormant; F-IT9-02 determinism premise, spawn pins (31/43/64), Test 66 survive without edits.
+- Renderer consumes `getOccupiedCells()` — no rendering change (Challenge ledger).
+- The only production caller of `rotate`/`wouldRotateCollide` is `Game.processInput` (re-verified by grep 2026-12-05).
+- Dirty files are workflow docs + devcontainer config + AGENTS.md (no production code) — safe to commit as a hygiene commit; owner can re-edit afterwards.
+- No notifications are sent at any point (owner order 2026-12-05); all communication stays in workflow documents.
 
 ---
 
 # Risks
 
-## Risk-IT9-01: Split introduces a subtle ordering or import bug
-
-Description: Moving 2,903 lines across 10 files could introduce a missing import (runtime `ReferenceError`, not caught by `tsc`), a wrong import order (RAF override missing before a test body), or a module-scope variable that was accidentally shared across sections.
-
-Mitigation: F-IT9-07 verified no cross-section shared variables exist. The import rule (Decision-042-4) prevents circular deps. The count-identity AC (same assertion total, same section set) catches missing tests. The Implement Agent must run the suite ≥2× before and after the move.
-
-## Risk-IT9-02: Baseline commit is polluted (node_modules/dist included)
-
-Description: If the index is not cleared before the commit, the baseline permanently includes build artifacts.
-
-Mitigation: TASK-039 ACs require `git ls-files | grep -c '^node_modules/\|^dist/'` = 0 BEFORE the commit. The command sequence is explicit in the packet.
-
-## Risk-IT9-03: Dist check breaks CI deploy
-
-Description: A broken `check-dist.mjs` fails `npm run build`, blocking the GitHub Pages deploy.
-
-Mitigation: The script is simple (3 file/content checks). TASK-041 ACs require a local `npm run build` to pass before the task is DONE. The blast radius is noted in the packet.
-
-## Risk-IT9-04: `randomSource()` seam is unused (no test exercises it yet)
-
-Description: The `TestGame` override is added but no existing test uses it to drive a different piece sequence. The seam is dormant until a future test needs it.
-
-Mitigation: Accepted. The seam is future-proofing (Decision-040-3). Test 42 uses `TestGame` with the default LCG seed, which produces a deterministic sequence. The seam is exercised (the override is called), even if the sequence happens to produce the same result as the current universal-collision behavior.
+- **Risk-IT10-01 (pivot change breaks an unanticipated test):** Challenge F-IT10-05 mapped impact; anything outside the map fails loudly at the full-suite run inside TASK-044 — re-derive per the table, never weaken an assertion to pass. Packet states this rule.
+- **Risk-IT10-02 (kick adds a balance-affecting verb):** accepted knowingly (Decision-IT10-2); mitigation = minimal table, no `(-1,0)`, spec documents it, one-row revert.
+- **Risk-IT10-03 (kick loop mutates state mid-evaluation → half-applied rotation):** prevented by "evaluate candidates purely (no mutation), then apply the winner once" AC.
+- **Risk-IT10-04 (seam double-wrap or raw-y validation):** prevented by wrap-once predicate + seam pins (F-IT10-07).
+- **Risk-IT10-05 (SoundSystem retroactive review comes back blocking):** Code Review verdict may demand fixes or owner-waiver; plan carries it as a follow-up task, not a silent pass (Decision-IT10-5).
+- **Risk-IT10-06 (owner rejects x-kicks after collection):** revert path pre-stated (Decision-IT10-2).
+- **Risk-IT10-07 (handedness Observation later ruled a bug):** cost contained — swap rot-1/rot-3 columns + re-pin (Observation-IT10-01).
 
 ---
 
-# Task Breakdown
+# Verification Commands (all tasks)
 
-## TASK-039: Git Baseline
-
-Title: Establish the git baseline commit
-
-Objective: Clear the polluted index, extend `.gitignore`, and make the initial baseline commit.
-
-Dependencies: none
-
-Priority: High
-
-Details: see `.workflow_doc/25_task_packets/TASK-039.md`
-
-## TASK-040: Low Cleanup Bundle + Determinism Hardening
-
-Title: Clean up Low findings and add the RNG seam
-
-Objective: Remove the dead Test 42 tolerance, add the CR-IT8-001 comment + Test 70 pin, fix the CR-IT8-002 JSDoc, add the `randomSource()` seam + `TestGame`, and update the README test note.
-
-Dependencies: TASK-039
-
-Priority: High
-
-Details: see `.workflow_doc/25_task_packets/TASK-040.md`
-
-## TASK-041: Dist Output Verification
-
-Title: Add automated dist-output check to the build pipeline
-
-Objective: Create `scripts/check-dist.mjs` and wire it into `postbuild` so `npm run build` verifies the dist output.
-
-Dependencies: TASK-039
-
-Priority: Medium
-
-Details: see `.workflow_doc/25_task_packets/TASK-041.md`
-
-## TASK-042: main.ts Split by Component
-
-Title: Split the monolithic test suite into component files
-
-Objective: Move all test sections from `src/main.ts` into `src/tests/` component files, leaving `main.ts` as a thin entry point.
-
-Dependencies: TASK-040
-
-Priority: High
-
-Details: see `.workflow_doc/25_task_packets/TASK-042.md`
+- `npx tsc --noEmit` → exit 0.
+- `npx tsc && node dist/main.js` → `Failed: 0`; record assertion/section counts (expected: 473/71 at TASK-043; 473+N/72 at TASK-044; 473+N+M/73-74 at TASK-045 — implementer records exact, reviewer uses the recorded baseline).
+- `npm run build` → exit 0 (includes check-dist gate).
+- `git status --short` → clean after the task's DONE commit; `git log -1 --format=%s` starts with `TASK-NNN:`.
 
 ---
 
-# Execution Order
+# Completion of Iteration
 
-```
-TASK-039 (git baseline)
-    ├── TASK-040 (Low cleanup + determinism)
-    │       └── TASK-042 (main.ts split)
-    └── TASK-041 (dist check) [independent of 040/042]
-```
-
-TASK-039 must complete first (all other tasks depend on a clean baseline for `git diff` attribution).
-TASK-040 before TASK-042 (the split is a verbatim move of the post-cleanup file; cleanup changes are small and localized, keeping the split diff reviewable as a pure move).
-TASK-041 is independent of TASK-040/042 (it touches only `scripts/` and `package.json`).
-
----
-
-# Deliverables
-
-- This plan (`10_plan.md`, v11.0).
-- Task packets: `TASK-039.md`, `TASK-040.md`, `TASK-041.md`, `TASK-042.md`.
-- Source changes (from the Implement Agent):
-  - `.gitignore` (extended)
-  - Git baseline commit
-  - `src/main.ts` (reduced to thin entry)
-  - `src/tests/` (new: harness, mocks, 8 component test files)
-  - `src/CompressionSystem.ts` (comment)
-  - `src/RightWall.ts` (JSDoc fix)
-  - `src/Game.ts` (randomSource seam)
-  - `scripts/check-dist.mjs` (new)
-  - `package.json` (postbuild updated)
-  - `README.md` (test note + structure tree)
-- Updated shared-memory documents (`00_project_state.md`, `90_next_actions.md`).
-
----
-
-# Open Questions
-
-- None. All Challenge findings have been dispositioned.
-
----
-
-# Planning Notes
-
-- The 276↔279 variance claim in the README (lines 205-209) and in `00_project_state.md` Workflow Knowledge is **stale** (predates TASK-023's removal of the no-movement/no-reset path). TASK-040 removes it from the README; the Project State entry is corrected in this plan's update.
-- If a future iteration changes piece shapes or spawn positions such that the collision is no longer universal, the `TestGame` seeded LCG makes the test sequence reproducible (determinism hardening pays off).
-- The `opencode.json` file is in `.gitignore` (contains internal LLM provider URLs). Do not remove it from `.gitignore` or force-commit it.
-- `.devcontainer/` and `.github/` are shareable infra — fine to commit in the baseline.
-- `package-lock.json` MUST be committed (CI runs `npm ci`).
+Iteration 10 is complete when TASK-043/044/045 are DONE and Code Review (including the `036e54a` retroactive scope) PASSes. Bird's Eye Review then applies per the Bird's Eye Rule.
