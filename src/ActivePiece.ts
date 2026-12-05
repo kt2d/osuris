@@ -13,10 +13,17 @@ export type TetriminoShape = Array<{ x: number; y: number }>;
  * The piece exists in field coordinate space and interacts with the
  * field's occupied cells via collision detection.
  *
- * Rotation model:
+ * Rotation model (Iteration 10, Decision-IT10-1/-3):
  *  - Each tetromino has 4 rotation states (0, 90, 180, 270 degrees).
- *  - 90° clockwise rotation is applied as (x, y) -> (y, -x) per step.
- *  - The shape is stored as offsets relative to a fixed origin.
+ *  - All 28 states are pinned in the ROTATION_STATES table below, derived
+ *    by state_r = R^r(base - c) + c with R(x, y) = (y, -x) about a
+ *    per-piece center c. The state cycle direction is unchanged from the
+ *    previous corner-pivot model (Observation-IT10-01 stays deferred);
+ *    only the pivot is re-centered, so rotation is a visual turn instead
+ *    of an orbit around the piece origin (Debt-002 / Challenge F-IT10-01).
+ *  - The shape is stored as offsets relative to a fixed origin, and no
+ *    state has a negative x-offset: a rotation can never place a cell
+ *    left of the piece origin (see ROTATION_STATES).
  */
 export class ActivePiece {
   // -------------------------------------------------------------------------
@@ -84,24 +91,95 @@ export class ActivePiece {
   }
 
   /**
-   * Apply 90° clockwise rotation N times to a shape.
-   * Single step transformation: (x, y) -> (y, -x).
+   * Authoritative rotation state table (Decision-IT10-3, Plan v12.0):
+   * ROTATION_STATES[pieceType][rotation] -> piece-local cell offsets;
+   * field cell = (origin.x + dx, wrapY(origin.y + dy)).
+   *
+   * Derived by state_r = R^r(base - c) + c, R(x, y) = (y, -x), with
+   * per-piece centers c = I (1.5, 0.5), O (0.5, 0.5), T/S/Z (1, 0),
+   * J/L (1, 1). Machine-verified at plan time (2026-12-05): all cells
+   * integer, no duplicate cells within a state, rot-0 states identical
+   * to getBaseShape(), group-consistent, and each non-zero state is
+   * translation-equivalent to the old same-index corner-pivot state
+   * (so the state cycle direction is preserved).
+   *
+   * "Why" invariants encoded in this table (pinned by Test 71):
+   *  - Centered pivot: every state turns in place around the piece's own
+   *    center, so rotation is a visual turn, not a movement channel.
+   *    (The old corner pivot orbited the O piece one cell per press.)
+   *  - No state has a negative x-offset: a rotation can never place a
+   *    cell left of the piece origin. Combined with the invariant "a
+   *    live piece has origin >= wallX + 1", wall-stranding behind the
+   *    left wall becomes structurally impossible. The minAllowedX
+   *    predicate in wouldRotateCollide() still binds as defense in
+   *    depth (Challenge F-IT10-02).
+   *  - rot-0 states are byte-identical to getBaseShape() (Decision-IT10-1):
+   *    spawn behavior and all rot-0 test pins survive untouched.
    */
-  static rotateShape(shape: TetriminoShape, steps: number): TetriminoShape {
-    let result = shape.map((cell) => ({ ...cell }));
-    for (let s = 0; s < steps; s++) {
-      result = result.map((cell) => ({ x: cell.y, y: -cell.x }));
-    }
-    return result;
-  }
+  private static readonly ROTATION_STATES: TetriminoShape[][] = [
+    // type 0: I
+    [
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }],
+      [{ x: 1, y: -1 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }],
+      [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }],
+      [{ x: 2, y: -1 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 2, y: 2 }],
+    ],
+    // type 1: O — identical in all 4 states (rotation is exact identity).
+    [
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+    ],
+    // type 2: T
+    [
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 1, y: 1 }],
+      [{ x: 1, y: -1 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 0 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 1, y: -1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: -1 }, { x: 1, y: 1 }],
+    ],
+    // type 3: S
+    [
+      [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }],
+      [{ x: 1, y: -1 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: -1 }, { x: 2, y: -1 }],
+      [{ x: 0, y: -1 }, { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }],
+    ],
+    // type 4: Z
+    [
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 1 }],
+      [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 2, y: -1 }, { x: 2, y: 0 }],
+      [{ x: 0, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 0 }, { x: 2, y: 0 }],
+      [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: -1 }, { x: 1, y: 0 }],
+    ],
+    // type 5: J
+    [
+      [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }],
+      [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }, { x: 0, y: 2 }],
+      [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 2 }],
+      [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 0 }],
+    ],
+    // type 6: L
+    [
+      [{ x: 2, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }],
+      [{ x: 0, y: 1 }, { x: 0, y: 2 }, { x: 1, y: 1 }, { x: 2, y: 1 }],
+      [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }],
+    ],
+  ];
 
   /**
-   * Return the shape for a specific tetromino type and rotation state.
+   * Return the shape for a specific tetromino type and rotation state
+   * (see ROTATION_STATES). Rotation 0 delegates to getBaseShape() exactly
+   * as before (that method already returns a freshly built array); other
+   * states return a defensive copy of the table entry so the shared
+   * constant can never be mutated by callers.
    */
   static getShape(type: number, rotation: number): TetriminoShape {
-    const base = ActivePiece.getBaseShape(type);
-    if (rotation === 0) return base;
-    return ActivePiece.rotateShape(base, rotation);
+    if (rotation === 0) return ActivePiece.getBaseShape(type);
+    const state = ActivePiece.ROTATION_STATES[type]?.[rotation];
+    if (!state) return [];
+    return state.map((cell) => ({ ...cell }));
   }
 
   // -------------------------------------------------------------------------
@@ -225,14 +303,16 @@ export class ActivePiece {
    */
   wouldRotateCollide(minAllowedX: number = -Infinity): boolean {
     const nextRotation = (this.rotation + 1) % 4;
-    const base = ActivePiece.getBaseShape(this.type);
-    const rotated = ActivePiece.rotateShape(base, nextRotation);
+    const rotated = ActivePiece.getShape(this.type, nextRotation);
     const rotatedCells = rotated.map((cell) => ({
       x: this.x + cell.x,
       y: this.field.wrapY(this.y + cell.y),
     }));
     // A cell that would end up behind the wall (x < minAllowedX, i.e. x <= wallX)
-    // would be stranded; block the rotation.
+    // would be stranded; block the rotation. With the centered table no
+    // next-state cell can sit left of the origin, so this predicate no longer
+    // binds under the live-piece invariant (origin >= wallX + 1) — it stays
+    // as defense in depth (Challenge F-IT10-02).
     for (const cell of rotatedCells) {
       if (cell.x < minAllowedX) return true;
     }
