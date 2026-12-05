@@ -1,10 +1,10 @@
 # Code Review Report
 
-Reviewer: Code Review Agent
+Reviewer: Code Review Agent (Iteration 10)
 
-Date: 2026-11-26
+Date: 2026-12-05
 
-Task-ID: TASK-039, TASK-040, TASK-041, TASK-042 (Iteration 9 — Quality Sweep, Plan v11.0)
+Task-ID: TASK-043, TASK-044, TASK-045 (Iteration 10 — Rotation Pivot Fix + Wall Kicks, Plan v12.0) + retroactive review of out-of-cycle commit `036e54a` (Decision-IT10-5 / Debt-011)
 
 ---
 
@@ -12,19 +12,23 @@ Task-ID: TASK-039, TASK-040, TASK-041, TASK-042 (Iteration 9 — Quality Sweep, 
 
 Overall Status:
 
-Pass
+**Fail**
 
 Summary:
 
-All four Iteration 9 tasks were independently re-verified against the live codebase. Core verification: `npx tsc --noEmit` exit 0; `npx tsc && node dist/main.js` → **473/473 assertions, 71 sections, Failed: 0**, exit 0, stable across 3 runs with no ReferenceError/TypeError; `npm run build` exit 0 including the new `check-dist` gate. All three `check-dist` failure/cwd scenarios were independently exercised by this review (not just taken from the report). TASK-039's baseline commit `5b34bc2` exists with a clean index (0 tracked `node_modules/`/`dist/` files, `package-lock.json` tracked, `opencode.json` not tracked). TASK-040's five cleanup items are all present in source. TASK-042's split is a verified verbatim move: 71 unique section headers across 8 component files, no cross-component imports, thin 19-line entry. 4 new findings (1 Medium process, 3 Low), none blocking. The Medium finding concerns VCS discipline after the baseline (squashed, unattributable commit for TASK-040/042), not code correctness.
+All 28 task Acceptance Criteria (8 + 10 + 10) were independently re-verified against the live codebase and all pass: `npx tsc --noEmit` exit 0; `npx tsc && node dist/main.js` → **583 assertions / 74 sections / `Failed: 0`**, byte-identical across **3** runs (exceeds the ≥2 requirement), no ReferenceError/TypeError/`FAIL:` line; `npm run build` exit 0 with the check-dist gate passing 3/3. The 28-state `ROTATION_STATES` table was independently machine-verified two ways (re-derived from `state_r = R^r(base − c) + c` — all 28 match the packet exactly; and the live compiled `getShape` matches the packet table for all 28 states, rot-0 == `getBaseShape`). `getBaseShape` is byte-identical vs the pre-Iteration-10 baseline (`28cf36c`) — the DEC-044-1 / A-IT10-04 Tier-2 trigger did not fire. `Game.ts` carries zero diff across the entire Iteration 10 range. The kick predicate in code matches DEC-045-2 verbatim. Count identity 473 → 525 (+52 Test 71) → 583 (+48 Test 72 +10 Test 73) reproduced exactly, with per-section counts audited live (Test 2 = 23, Test 3 = 16, Test 65 = 10, Test 71 = 52, Test 72 = 48, Test 73 = 10). Commit-at-DONE (`TASK-043/044/045:` pairs, identity `agent@osuris.dev`) verified for all three tasks. The retroactive review of `036e54a` (SoundSystem) was performed and its production scope passes on correctness; unit tests are **required as a follow-up** (CR-IT10-002), not silently skipped.
 
-Note on inputs: `.workflow_doc/30_implement.md` contains only the TASK-041 report (single-file convention); TASK-039/040/042 AC evidence was reconstructed from the Change Log, `90_next_actions.md` Workflow Notes, and direct codebase verification. `.workflow_doc/20_challenge.md` holds the Iteration 10 report; F-IT9-01..08 dispositions were taken from the plan's Challenge Summary and the 2026-09-23 Change Log entry.
+The verdict is **Fail on a single finding**: **CR-IT10-001 (Medium, blocking)** — the Iteration-10 up-kick makes the piece origin's y reachable-negative (`rotate()` at origin y = 0 with a winning `(0,-1)` candidate leaves `y = −1`), and `isWallHit()`'s cleared-piece guard (`x < 0 || y < 0`) then treats the live piece as cleared: fix-at-contact is skipped, the wall passes through the piece, and the piece is later fixed behind the wall by the compression safety net (`Game.updateCompressing()` fixes it unconditionally at walls-met) — reproducing the F-IT10-02 stranding harm class the iteration's own invariant exists to prevent. Reachability was demonstrated on the compiled build with nothing more than 18 `rotate()` calls against a sparse random field (26 such fields found within ~48k random trials). This is exactly the item the map asked the reviewer to scrutinize (DEC-045-IMPL-1): the recorded rationale argued only about *positive* y-overshoot, which is harmless; the negative side was not considered and is not pinned. The fix is small and confined (wrap the origin on kick application, or narrow the `isWallHit` guard) and does not invalidate any other Iteration-10 work.
+
+DEV-045-1 (the Tests 3/65a blocker re-seal) is **approved** — see Review Notes.
+
+Note on inputs: `.workflow_doc/30_implement.md` holds the TASK-045 report; the TASK-043/044 reports were read from their docs commits (`23487dc`, `a72abe8`) via git. The working tree carries exactly one dirty file at review time — `.workflow_doc/90_next_actions.md`, a Row dispatch-log entry created after TASK-045's collection — see CR-IT10-003; it is not attributable to any of the three tasks.
 
 ---
 
 # Acceptance Criteria Review
 
-## TASK-039 (git baseline) — 8 ACs
+## TASK-043 (tree hygiene + baseline capture) — 8 ACs
 
 Status:
 
@@ -32,18 +36,17 @@ Pass
 
 Evidence:
 
-- `git log` shows baseline `5b34bc2` "Initial baseline: OSURIS v0.1.0 (Iteration 8 complete)".
-- `git ls-files | grep -c '^node_modules/\|^dist/'` → `0` (verified live).
-- `git ls-files | wc -l` → 114 today; 99 at task completion per report (AC "< 100" was met at completion; growth is from legitimate later commits: `src/tests/` 10 files, `scripts/`, `src/SoundSystem.ts`, `.agents/` ports).
-- `package-lock.json` tracked (count 1); `opencode.json` not tracked (count 0).
-- `.gitignore` contains `.DS_Store`, `opencode.json`, `node_modules/`, `dist/`.
-- `npx tsc` 0 errors (re-verified).
+- `git log -1` at the task's completion was `28cf36c` "TASK-043: commit outstanding workflow documents and config (tree hygiene, Iteration 10 entry condition)" — re-verified; follow-up docs commit `23487dc` also `TASK-043:`.
+- `git show --stat 28cf36c` → 11 files (workflow docs, Plan v12.0, TASK-043..045 packets, `AGENTS.md`, devcontainer config), +1,177/−773. Zero `node_modules/`/`dist/` entries; `git ls-files | grep -cE "node_modules/|^dist/"` → 0 today; `opencode.json` verified still `.gitignore`-covered (`git check-ignore` → `.gitignore:2`).
+- Baseline captured pre-commit and recorded in the TASK-043 report (read from `23487dc`): 473 assertions / 71 sections / `Failed: 0`, two byte-identical runs, `tsc --noEmit` exit 0. This matches the Challenge ledger's independent 473/71 count — cross-confirmed.
+- Change Log + Next Actions updates committed; no source code in either commit (file lists above); the secret-scan record (devcontainer `IFTTT_KEY` is a `${localEnv:...}` reference, DEC-043-IMPL-2) is plausible and the committed devcontainer diff adds no literal key.
+- No notification: recorded in the report and consistent with the stopped channel; no contrary evidence in any artifact.
 
 Notes:
 
-"git status clean after the commit" was true at completion; the tree is dirty today from post-iteration activity (see CR-IT9-003). AC judged at task completion.
+None. The single-commit discipline (DEC-043-1) and the follow-up docs-commit pattern (DEC-043-IMPL-3) were both honored.
 
-## TASK-040 (Low cleanup + determinism hardening) — 11 ACs
+## TASK-044 (pivot re-center) — 10 ACs
 
 Status:
 
@@ -51,20 +54,21 @@ Pass
 
 Evidence:
 
-- Dead tolerance removed: `src/tests/game.test.ts:455` asserts `secondWallX === 0` only; no `|| secondWallX === Field.COLS - 2` anywhere in `src/`.
-- `CompressionSystem.pushBlocksRight` (src/CompressionSystem.ts:133-164) carries the CR-IT8-001 JSDoc (single-pass explanation, "Do not simplify without updating compress-mechanism.md (Risk-BE-008)"); loop body is the unchanged `while (true) { buildMovementSet / canMoveRight / moveRight }` structure (DEC-040-4 respected).
-- `RightWall.shiftVertical` JSDoc `@param` lines align with the ` *` prefix (src/RightWall.ts:61-65).
-- `Game.randomSource()` exists as `protected randomSource(): number` (Game.ts:463) and is the only `Math.random()` call site in `src/` (repo-wide grep); spawn uses `this.randomSource()` (Game.ts:429).
-- `TestGame` with seeded LCG override exists in `src/tests/mocks.ts:34-45` (packet AC allowed mocks.ts post-split placement wording; it was added in main.ts pre-split and moved verbatim by TASK-042).
-- Test 70 exists in `src/tests/compression.test.ts:313-346`: (a) 7 assertions pinning the one-column invariant (14→15 moves; 11/12/13 unchanged; count 4); (b) 3 assertions pinning no-movement idempotency (`compress(14)` with block only at x=15 and `onLeftWallReset = null` → returns true, field unchanged, count 1). 10 assertions total: 463 → 473.
-- README:207-208 now reads "The total assertion count is deterministic (currently 473)"; the "may vary slightly between runs" text is gone.
-- Count stability: 473/473 reproduced 3× by this review.
+- **Table exactness (independent, two ways):** (1) the reviewer re-derived all 28 states from `state_r = R^r(base − c) + c`, `R(x,y) = (y,−x)`, per-piece centers `c` = I (1.5,0.5) / O (0.5,0.5) / T,S,Z (1,0) / J,L (1,1) — every derived state matches the packet's Authoritative State Table as a sorted cell set; all-integer. (2) The live compiled `ActivePiece.getShape(t, r)` matches the packet table for all 28 states; `getShape(t,0)` deep-equals `getBaseShape(t)`; defensive copies hold (mutating a returned shape does not corrupt the table).
+- **`getBaseShape` byte-identical:** the method text at `28cf36c` vs HEAD diffs empty (55 lines). DEC-044-1 held; Tier-2 re-verification not triggered (A-IT10-04 validation method applied at review time).
+- **`rotateShape` removed:** `grep -rn rotateShape src/` → zero references.
+- **Tests 2/3/65 re-pinned:** same section names; live run audit gives 23 / 16 / 10 assertions (identical to the recorded TASK-044 counts); 65a–65d four-scenario structure present (blocked / strict-`<` boundary / structural no-negative-x + boundary-success / no-arg compat).
+- **Test 71** = 52 assertions live, covering all six specified items (full 28-state set, rot-0 invariant, O identity ×4 rotations incl. counter wrap 1→2→3→0, seam wrap (6,7)(6,0)(6,1)(6,2), non-negative-x fact, T group spot-check).
+- **Survivors 33/6/31/43/64/66:** `git show --stat 1f6faca` touched only `src/ActivePiece.ts` + `src/tests/activePiece.test.ts` — every section containing those tests carried zero diff at TASK-044 and passes in the current run.
+- Verification: `tsc --noEmit` 0; suite total/sections/`Failed: 0` re-verified live; `npm run build` 0 (all reviewer-run today on HEAD).
+- Commits `1f6faca` + `a72abe8`, both `TASK-044:`, clean at collection (Row-verified; consistent with reflog).
+- Additional live check by reviewer: O-piece rotation at (8,4) is an exact identity across 4 rotates (cells unchanged, counter 1→2→3→0) — the F-IT10-01 orbit exploit is closed and pinned.
 
 Notes:
 
-The seam is dormant by design (see CR-IT9-002).
+`getShape` now returns `[]` for out-of-range rotation indices where the old code rotated `steps` times (report wording imprecise — see CR-IT10-004); unreachable from all current callers (`rotation` is always `% 4`; `Game` passes 0).
 
-## TASK-041 (dist output verification) — 8 ACs
+## TASK-045 (wall kicks) — 10 ACs
 
 Status:
 
@@ -72,97 +76,75 @@ Pass
 
 Evidence:
 
-- `scripts/check-dist.mjs` exists; imports only `node:fs`/`node:url`/`node:path`; resolves `distDir` via `fileURLToPath(import.meta.url)` + `path.resolve(__dirname, '../dist')`; no `process.cwd()`.
-- Three checks implemented exactly per DEC-041-3.
-- Failure paths independently exercised by this review: reverting the sed rewrite in `dist/index.html` → check #2 `✗` + FAILED line + exit 1; deleting `dist/entry.js` → check #3 `✗` + exit 1.
-- cwd-independence independently verified: `cd /tmp && node /workspaces/osuris/scripts/check-dist.mjs` → all pass, exit 0.
-- `package.json` `postbuild` ends with `&& node scripts/check-dist.mjs`; `npm run build` → build + 3 `✓` checks, exit 0 (re-verified).
-- `npx tsc && node dist/main.js` unaffected (473/473, exit 0) — confirms DEC-041-1 wiring intent.
+- **AC-1:** `KICK_OFFSETS` is a `private static readonly` named constant, value exactly `[(0,0), (+1,0), (0,-1), (0,+1)]` (`ActivePiece.ts:202-210`) with the DEC-045-1 rationale JSDoc. Grep: one declaration + one read site (`findValidKickCandidate`'s loop) + comments. The offset-literal grep evidence in the report is overstated (CR-IT10-004) but the AC's intent holds: no other production code constructs a rotation offset.
+- **AC-2 (predicate verbatim):** `candidateIsBlocked()` refuses on any `cell.x < minAllowedX` **or** `cellsCollide(cells)`; `findValidKickCandidate()` iterates `KICK_OFFSETS` in table order, candidate cells = next state's offsets at `(x + dx, y + dy)` with each y wrapped exactly once via `field.wrapY`, pure (no mutation); first passing candidate returned; `wouldRotateCollide()` ≡ `findValidKickCandidate(...) === null` — the two methods cannot disagree (DEC-045-IMPL-3, accepted); `rotate()` returns `false` **before any assignment** when nothing is valid, then applies offset + rotation advance once (Risk-IT10-03 satisfied); both signatures keep the `-Infinity` default. Matches DEC-045-2 word-for-word on every clause.
+- **AC-3:** `git diff 28cf36c..HEAD -- src/Game.ts` empty across the whole iteration; `grep -rniE "rotate|rotation|kick"` in `LeftWall.ts` / `CompressionSystem.ts` → zero matches (DEC-045-3 structural guard holds).
+- **AC-4 (Test 72, 48 assertions):** 72a first-match right; 72b fixed order (`(+1,0)` chosen while up/down also clear — order, not availability, decides); 72c third candidate wins; 72d all-invalid → `false` + three separate zero-mutation asserts + predictive-purity assert; 72e `minAllowedX` binds candidates (`rotate(6)` succeeds bound-legal exactly on the bound; `rotate(7)` refuses all four — "a kick can never cross the wall bound" pinned); 72f right-boundary refusal; 72g seam-crossing kick with exact post-wrap cell set; 72h non-0→1 transition (J rot-2→rot-3); 72i O needs no special case. All packet items covered; every worked example matches the authoritative table (reviewer re-derived 72a/72c/72g/72h coordinates against the table — no mismatch).
+- **AC-5 (Test 73, 10 assertions):** real `Game`, public `advance()` to fix-at-contact (production `onPieceFixed` callback path nulls `Game.activePiece` — no `as any`), wall clock frozen, `dispatchKey('Space')` + one frame: no exception, wall unmoved, occupancy unchanged, state unchanged, no respawn. Setup pins (fixed at wall x=6, 4 blocks, PLAYING) make a false-positive no-op impossible.
+- **AC-6:** `game-design.md` gained the packet's three kick bullets + interpretation record verbatim after `壁が接触するまで何度でも回転できる`; line 46 untouched (diff context line); `compress-mechanism.md` zero diff across the iteration; the only other file in the code commit is `README.md`.
+- **AC-7:** re-verified live (3 runs this review): 583 / 74 / `Failed: 0`, byte-identical; build 0 with check-dist.
+- **AC-8:** README count 473 → 583 (correctly absorbs TASK-044's unrecorded +52; discrepancy disclosed, DEC-045-IMPL-5 — accepted).
+- **AC-9:** `7908445` + `f924a57`, both `TASK-045:`, 5 files / +433/−32 matching the report; clean at collection (Row-verified, reflog-consistent).
+- **AC-10:** no notification recorded or evidenced.
 
 Notes:
 
-DEC-041-IMPL-1 (`path.resolve` form vs. DEC-041-2 prose `new URL(...)` form) judged NOT a deviation: the packet's own reference implementation uses the implemented form and AC-2 accepts either. DEC-041-IMPL-2 (Challenge not invoked) accepted — low-risk, fully-specified task.
+AC pass status is about the packet's criteria. One defect **inside the new feature's scope but outside the AC text** exists — CR-IT10-001 (blocking finding below). DEC-045-IMPL-1 (the AC-adjacent implementation decision) is where it lives; see the finding and Review Notes.
 
-## TASK-042 (main.ts split) — 11 ACs
+## Retroactive review: `036e54a` production scope (Decision-IT10-5 / Debt-011 / Risk-007)
 
 Status:
 
-Pass
+Reviewed — production scope **passes on correctness review**; unit tests **required** as a follow-up (CR-IT10-002). The Debt-011 / Risk-007 entry condition ("retroactive review cycle or owner-waiver record") is satisfied by this review.
 
-Evidence:
+Evidence / assessment:
 
-- `src/main.ts` is 19 lines (6-line explanatory comment + the exact DEC-042-2 import list + `printSummary()` last).
-- `src/tests/` contains exactly `harness.ts`, `mocks.ts`, and 8 `*.test.ts` files.
-- Section identity: 71 `section(` calls across the 8 component files, `sort | uniq -d` shows zero duplicates; runtime output shows 71 section headers.
-- Count identity: 473 assertions, `Failed: 0`, reproduced 3× (pre-split baseline 473 per TASK-040 completion).
-- `npx tsc --noEmit` exit 0; `node dist/main.js` exit 0 with no ReferenceError/TypeError; `npm run build` exit 0.
-- Import rule (DEC-042-3) verified by grep: no component file imports another component file; all imports resolve to `./harness.js`, `./mocks.js`, or production `../X.js`.
-- `harness.ts`: counters module-private; `printSummary()` throws on failure (non-zero exit preserved).
-- `mocks.ts`: RAF overrides are module-scope side effects; `main.ts` imports `./tests/mocks.js` first.
-- README structure tree lists `src/tests/` with all 10 files.
-- DEV-042-1 (12 tests omitted by the DEC-042-6 table assigned by component ownership: 11/12/16→compression, 31-40→game, 55→leftWall, 67→rightWall) and DEV-042-2 (`shapeToKey`/`shapesEqual` → mocks.ts) judged legitimate: assignments match component ownership and the shared-const constraint.
-
-Notes:
-
-Static `assert(` occurrences (480) exceed the runtime count (473) because some calls sit in conditional/loop bodies — consistent with a verbatim move, not a defect.
+- Scope of the production change: `src/SoundSystem.ts` (178 lines, new) + `src/Game.ts` wiring (+21, six event sites: rotate/shift/lock/compress/gameover/restart) + README/game-design doc mentions. The commit's spec-alignment content (`compress-mechanism.md` +4, Lesson-002 promotion) was already recognized as positive and is not re-examined here beyond confirming it survives (zero diff since).
+- **Constraint-001:** clean — Web Audio API only, no libraries, no audio assets.
+- **Guard behavior:** `ensureContext()` returns `null` when `typeof window === 'undefined'` and when neither `AudioContext` nor `webkitAudioContext` exists, making `play()` a strict no-op under Node. The whole 583-assertion suite constructs `Game` and reaches `play()` calls (e.g. rotate paths), so the guard path is exercised implicitly — and loudly: removing the guard would crash the suite. Not *pinned*, though (see CR-IT10-002).
+- **Construction-order safety:** the `onPieceFixed` callback references `this.soundSystem` before the field assignment line in the constructor, but can only fire during gameplay (wall advance), never mid-constructor — the code comment's claim holds (verified by reading the call path: `LeftWall.onWallAdvanced` is reached only from `tick()` inside `updatePlaying`).
+- **Event mapping:** `play('rotate')` fires only when `rotate()` returns true — a successful kick = one rotation = one blip, matching Decision-IT10-4 exactly.
+- **Resource hygiene:** each `play()` creates a modulator/carrier/gain pair with `stop(t + duration)` — standard Web Audio GC; master gain at 0.15; lazy context respects autoplay policy (`void ctx.resume()` best-effort). FM/envelope math is well-formed (exponential ramps never target 0; attack avoids click). No defects found in 178 lines.
+- **Constraint-002 posture (previously undocumented — recorded now by this review):** `Game` (logic) pushes presentation events directly to `SoundSystem`, unlike the Renderer's pull model. This does not violate the letter of Constraint-002 ("must not depend on rendering"), but it is a second, push-style presentation coupling whose precedent value should be a conscious owner/Bird's-Eye call, not drift. Marked "provisional / 仮実装" in the class JSDoc and README.
+- **Verdict:** acceptable as provisional production code. It must not stay test-less per its own Debt-011 mitigation; tests are required (CR-IT10-002), and the "provisional" label needs a promote-or-drop decision at the follow-up.
 
 ---
 
 # Findings
 
-## CR-IT9-001
+## CR-IT10-001
 
 Severity:
 
-Medium
+**Medium — blocking**
 
 Category:
 
-Process / Version Control
+Correctness / robustness (defect introduced by Iteration 10; reproduces the tracked F-IT10-02 stranding bug class)
 
 Description:
 
-Per-task commit discipline (the Risk-005 mitigation plan: "each subsequent task should be committed separately") was not held for TASK-040/042. Their code changes were committed together 2026-11-24 in `6ecd1b2` with the message "commit anyway" — ~2 months after task completion (2026-09-25). TASK-039 (`5b34bc2` + `c144a65`) and TASK-041 (`095fc7f`) were committed properly.
+`rotate()` applies the winning kick offset to the piece origin without wrapping: `this.y += kick.y` (DEC-045-IMPL-1). The decision record argued this is safe because `wrapY(wrapY(a)+b) === wrapY(a+b)` (true) and "a positive overshoot does not trip" `isWallHit()`'s `x < 0 || y < 0` cleared-piece guard (true). Both arguments are about **positive** overshoot only. A winning `(0,-1)` kick at origin y = 0 drives the origin **negative** — and negative y trips the guard, making `isWallHit()` report "cleared piece" for a live piece. Origin y ≤ 0 is reachable by pure rotation: pieces spawn at y = 4 and the up-kick is the **only** y-mutation path for a live piece in production (`move()` has zero production callers — verified by grep), so five net up-kicks reach y = −1.
 
 Evidence:
 
-`git log`: `6ecd1b2 commit anyway` contains README.md, `src/CompressionSystem.ts`, `src/Game.ts`, `src/RightWall.ts`, `src/main.ts` (-2,914 lines) and all 10 `src/tests/` files — i.e., TASK-040 and TASK-042 squashed. No `TASK-040:`/`TASK-042:` commit exists.
+- Live repro on the compiled build (`dist/ActivePiece.js`): on a 10%-density random field (LCG seed 2787488), an I-piece spawned at (6,4) needs **18 consecutive `rotate()` calls** to reach origin (9, **−1**) with cells (9..12, 0). Randomized search (48,000 random fields × ≤60 presses, densities 0.1–0.6) produced **26 fields** where the origin went negative under plain rotate-spam — no adversarial construction required.
+- At that state, `isWallHit(9)` returns **false** although a cell sits at x = 9 (spec contact: `cell.x <= wallX` → true; game-design.md 62-67 "接触した瞬間…操作対象ではなくなる"). `LeftWall.onWallAdvanced()` (LeftWall.ts:205) is the sole fix-at-contact site, so the wall passes through the piece.
+- Harm chain to stranding: once the piece's cells are behind the wall, `Game.updateCompressing()` (Game.ts:339-344) fixes the active piece **unconditionally** when the walls meet — writing blocks at x < wallX, which the chain push never pulls (DEC-036-1): exactly the harm class F-IT10-02 (High) exists to prevent, and A-IT10-02's "rotation cannot undo fix-at-contact" guarantee.
+- Test coverage: 72g pins only the positive overshoot (`getY() === 8`); no test asserts or pins any origin-y range invariant.
 
 Impact:
 
-Per-task `git diff` attribution — the stated purpose of the baseline — is lost for the cleanup+split pair; the commit message carries no task attribution; and the tree sat uncommitted for two months, which is exactly the Risk-005 exposure the baseline was meant to close. Mitigating: TASK-042 is a verbatim move, so the squashed pair is still reviewable as one coherent change, and no correctness is affected.
+A live piece can evade fix-at-contact and end up fixed behind the left wall (up to 4 stranded blocks for the rest of the cycle, plus a visible wall-through-piece overlap). Reachable with ordinary inputs (repeated rotation near sparse blocks); not covered by any of the 583 assertions. Does not corrupt existing tests or any pre-Iteration-10 invariant path.
 
-Recommendation:
+Recommendation (advisory — Implement holds the fix authority):
 
-Adopt as a completion criterion: commit each task's code immediately at DONE with a `TASK-NNN:` prefixed message. (Advisory; the commits themselves are sound.)
+Two sound shapes, both confined to `ActivePiece`:
+1. Wrap the origin on kick application: `this.y = this.field.wrapY(this.y + kick.y)` when applying. Cells stay byte-identical (wrapY homomorphism); `Field.wrapY` remains the single wrap site; `move()` has no production callers, so `rotate()` becomes the only y-mutator and the invariant "live piece has 0 ≤ y < ROWS" becomes total. Test impact: re-pin 72g's `getY() === 8` → `0` (its cell-set asserts are unaffected) and add a negative-overshoot pin (up-kick at origin y = 0 succeeds, origin reads 7, cells correct, `isWallHit` still fires at contact).
+2. Alternative: keep the unwrapped origin and narrow the `isWallHit` cleared-guard to `this.x < 0` (cleared pieces always have x = −100 via `moveToFixed`; a live piece's x is never negative). Weaker: leaves unbounded origin drift (±N per N kicks) latent for future consumers.
+Recommendation 1 is preferred for making the invariant total. Either way the fix should be a single `TASK-046:` commit with the DEV-045-1 sections untouched, followed by a focused re-review (ActivePiece diff + full suite re-run).
 
-## CR-IT9-002
-
-Severity:
-
-Low
-
-Category:
-
-Dead code / plan-vs-packet inconsistency
-
-Description:
-
-`TestGame` is never instantiated by any test, and is imported-but-unused in two files. The RNG seam is therefore fully dormant.
-
-Evidence:
-
-`grep -rn "new TestGame" src/` → no matches. `TestGame` appears only at its definition (`src/tests/mocks.ts:34`) and in two unused imports (`src/tests/compression.test.ts:8`, `src/tests/leftWall.test.ts:8`). Additionally, the plan's Risk-IT9-04 mitigation states "Test 42 uses `TestGame` with the default LCG seed. The seam is exercised", but the TASK-040 packet Implementation Notes explicitly instruct the opposite ("Do NOT change any existing test to use `TestGame`"). The implementation followed the packet.
-
-Impact:
-
-None at runtime (dormant future-proofing, per Decision-040-3). The plan/packet contradiction could mislead a future reviewer into "fixing" Test 42 to use TestGame. The unused imports are noise that `tsc` does not flag (`noUnusedLocals` is off).
-
-Recommendation:
-
-Remove the two unused `TestGame` imports (one-line change, any future task). Treat the packet as authoritative: the seam is intentionally unexercised; the plan's Risk-IT9-04 mitigation text is the stale side.
-
-## CR-IT9-003
+## CR-IT10-002
 
 Severity:
 
@@ -170,25 +152,25 @@ Low
 
 Category:
 
-Scope drift / unreviewed production change
+Test debt / process (Decision-IT10-5 reviewer call)
 
 Description:
 
-The review baseline (HEAD `036e54a` + dirty tree) contains Iteration-9-out-of-scope work that no reviewer has examined: `036e54a` "Add sound system, align design docs, port workflow agents" (2026-11-26) adds `src/SoundSystem.ts` (178 lines, wired into `Game` at 5+ call sites, README marks it "provisional"), touches `Game.ts` (+21), `game-design.md`, `AGENTS.md`; and 5 files are currently uncommitted (`.devcontainer/with_opencode/devcontainer.json`, `AGENTS.md`, three workflow docs).
+Per Decision-IT10-5 the reviewer decides whether Debt-011's suggested unit tests for `SoundSystem` are additionally required after the retroactive review. **They are required** — explicitly not a silent skip: (a) the event → sound mapping (6 events) is pinned nowhere; (b) the enabled/disabled toggle has zero coverage; (c) the no-AudioContext no-op path is exercised implicitly but unpinned (a regression that keeps `play()` throwing-free but, e.g., fires on a mock `window` would pass the suite); (d) Debt-011's mitigation names these tests, and Debt-011 itself warns "do not let 'provisional' become permanent".
 
 Evidence:
 
-`git show --stat 036e54a`; `git status --porcelain` (5 modified files); `grep SoundSystem src/tests/` → no matches (zero test coverage for SoundSystem).
+This review's retroactive assessment (above) — code found correct, but `grep` confirms zero test references to `SoundSystem`/`getSoundSystem` in `src/tests/`.
 
 Impact:
 
-This review's green results (473/473, tsc, build) include the SoundSystem changes — the suite passes with them, but SoundSystem itself is untested and unreviewed. Not an Iteration 9 defect; flagged so the workflow does not silently absorb out-of-cycle production changes.
+Debt-011 cannot be closed while untested; the retroactive-review entry condition, however, **is** satisfied by this report (Risk-007 limb (a): retroactive review cycle, no owner waiver fabricated).
 
 Recommendation:
 
-Route the sound-system work through the normal Plan/Implement/Review cycle (or an explicit owner-waiver record), and commit or stash the dirty files before the next task baseline.
+Open a follow-up task (suggested TASK-046 candidate or next-cycle packet): ActivePiece-level-style deterministic tests — `new SoundSystem(); play(...) under Node` no-op without throw; `setEnabled(false)` path; `Game.getSoundSystem()` wiring — pin the 6 event sites fire `play` with the right names (spy pattern), and record the promote-or-drop-"provisional" decision. Also carry the Constraint-002 posture note (recorded in `00_project_state.md` Debt-011 by this review) to Bird's Eye.
 
-## CR-IT9-004
+## CR-IT10-003
 
 Severity:
 
@@ -196,33 +178,70 @@ Low
 
 Category:
 
-Carry-over / dead file
+Process (Risk-006 mechanism gap, not a task violation)
 
 Description:
 
-`src/styles.css` remains orphaned — LIM-041-2 (raised in TASK-041) is still untriaged.
+At review start the working tree is dirty again with exactly one file: `.workflow_doc/90_next_actions.md` — two Row dispatch-log entries (TASK-045 collection + this review's dispatch) created after TASK-045's docs commit `f924a57`. The three tasks' commit-at-DONE / clean-tree gates held (verified), but the same accumulation mechanism that produced CR-IT9-003's dirty files is structural: Row edits the map at dispatch time and the dirt is only absorbed by the *next* task's docs commit — which never comes for the cycle's final (review) step, so review-time baselines are reproducibly one dirty file off.
 
 Evidence:
 
-Re-verified this review: `grep -rn "styles.css" index.html vite.config.ts src/` → no matches. The file is tracked and appears in the README structure tree ("Game UI styles"), implying it is live.
+`git status --short` → ` M .workflow_doc/90_next_actions.md`; `git diff` shows only the two Row entries.
 
 Impact:
 
-Minor confusion: the README advertises a styles file that nothing loads. The TASK-041 check correctly ignores CSS, so no build-gate impact.
+Minor — review baselines are one map-edit off from the last commit every cycle; risk of the pre-existing edit silently riding into an unrelated future commit.
 
 Recommendation:
 
-Triage in the next cleanup window: wire it in or delete it (and update the README tree accordingly).
+Row commits its own dispatch-log entries at dispatch time (a `Row:`-prefixed one-line commit), closing the loop that commit-at-DONE opened. Bird's-Eye candidate.
+
+## CR-IT10-004
+
+Severity:
+
+Low
+
+Category:
+
+Report accuracy (evidence precision)
+
+Description:
+
+Two implement-report evidence claims do not survive exact reproduction: (1) TASK-045 AC-1 states the offset-literal grep outside `ActivePiece.ts` yields "zero matches (test files also excluded…)" — running the quoted grep verbatim returns `src/tests/effects.test.ts:81,84,96,110` (`registerPushEffect([{ x: 1, y: 1 }])` etc.). The AC's *intent* is unharmed — those are Effects-API push vectors, not rotation offsets, and the semantic grep (`kick`, offset-construction outside `ActivePiece`) is genuinely clean — but the literal claim is false. (2) TASK-044's statement that the old `getShape` "degenerated to a base copy" for out-of-range rotations is accurate only for negative indices; for `rotation ≥ 4` the old loop produced the rotation-(steps mod 4) state (old `rotateShape` rotates `steps` times literally).
+
+Evidence:
+
+Re-ran both greps and `git show 28cf36c:src/ActivePiece.ts` (rotateShape body at lines 90-96).
+
+Impact:
+
+None on behavior (both sites unreachable / semantically settled); workflow cost is that a reviewer re-running the quoted commands gets different output and must adjudicate — exactly what this note removes.
+
+Recommendation:
+
+Future reports should quote greps that reproduce verbatim, or state exclusions in the command itself.
+
+---
+
+# Reviewer-Focus Items (per dispatch map)
+
+1. **DEV-045-1 (Tests 3/65a blocker re-seal) — APPROVED.** The packet's "every pre-existing test passes UNCHANGED" claim was demonstrably unsatisfiable *by the packet's own required behavior*: Test 72 item 4 mandates that a bound-legal `(+1,0)` kick succeeds, which is exactly why 65a's old empty-field setup must now fail (and Test 3's old single-blocker setup too). The `Failed: 7` diagnostic matches the two predicted sections exactly (nothing else in 583 moved). The resolution is the minimal correct one: blockers added so the sections keep pinning their intent ("**no candidate valid** → refused, zero mutation"), zero assertions/counts/section-names changed (verified: 9 removed lines are comments + 1 constructor line + 1 message-string line; zero assert calls removed; live counts 16/10). The TASK-031 invariant survives in two independent forms — 65a (bound + occupancy seal everything) and 72e (pure-bound refusal with no occupancy at all). Rejected alternatives (assert rewrite, deletion, `minAllowedX`-suppresses-kicks) were correctly rejected; the third would have contradicted DEC-045-2. Implement-side arbitration without the Challenge advisory was properly flagged and lands clean.
+2. **DEC-045-IMPL-1 (origin y unwrapped after a y-kick) — NOT ACCEPTED as recorded; see CR-IT10-001.** The homomorphism argument is sound and positive overshoot is inert, but the decision omitted the negative side, where `isWallHit`'s cleared-guard misfires; the omission is reachable and demonstrated.
+3. **Retroactive review of `036e54a` — performed** (Debt-011 entry condition satisfied; tests required per CR-IT10-002; Constraint-002 posture recorded in Project State).
+4. **Commit-at-DONE / clean-tree (Risk-006 gate) — verified for all three tasks** (`28cf36c`+`23487dc`, `1f6faca`+`a72abe8`, `7908445`+`f924a57`; all `TASK-NNN:` prefixed, all identity `Implement Agent <agent@osuris.dev>`, code/spec commits separate from docs commits so the kick change bisects to `7908445`). First cycle where the discipline held end-to-end.
 
 ---
 
 # Positive Observations
 
-- The verbatim-move discipline held perfectly: 71 unique sections, exact 473-count identity, zero cross-component imports, mocks-first import order — the highest-risk task of the iteration (Risk-IT9-01) closed cleanly.
-- `check-dist.mjs` failure paths and cwd-independence were independently reproduced by this review, not merely accepted from the report — the CI deploy gate genuinely fails on a broken dist.
-- The harness keeps the failure contract: `printSummary()` throws, so `node dist/main.js` exits non-zero on any failure — preserved through the split.
-- The CR-IT8-001 comment + Test 70(a)/(b) pairing gives the compression single-step invariant a comment, a same-call pin, and a cross-call idempotency pin — good defense for Risk-BE-008 ahead of Iteration 10.
-- Honest reporting: DEC-041-IMPL-1/2 and LIM-041-2 (the packet's false `styles.css` assumption corrected during implementation) show the report-as-evidence culture working.
+- The count-identity discipline was airtight: 473 → 525 → 583 verified with exact deltas and per-section audits; three byte-identical runs by this reviewer.
+- The 28-state table survived two independent regenerations (formula re-derivation and live-build comparison) — the plan's "table is the single authority + derivation rule for reviewer regeneration" design paid off exactly as intended.
+- Test 72 is the strongest kick pin set this project has shipped: order-preference (72b), third-candidate (72c), zero-mutation + predictive-purity (72d), bound-binding including the "bound-legal kick succeeds exactly on the bound" case (72e), boundary (72f), seam (72g), non-0→1 transition (72h), and the O-identity corollary (72i).
+- DEC-045-IMPL-3 (single shared finder) makes `rotate`/`wouldRotateCollide` divergence structurally impossible — better than the packet required.
+- DEV-045-1 is a model deviation record: measured diagnostic, alternatives with rejection reasons, impact scoping, and an explicit hand-off to the reviewer.
+- Commit-at-DONE held for the first full cycle (Risk-006 enforcement working).
+- The `036e54a` SoundSystem code is genuinely careful (lazy context, autoplay-aware, fully guarded) — its sin was process, not craft.
 
 ---
 
@@ -230,42 +249,33 @@ Triage in the next cleanup window: wire it in or delete it (and update the READM
 
 ## Requirement Compliance
 
-Summary:
-
-All 38 task-level ACs (8 + 11 + 8 + 11) across the four packets are satisfied, verified against the live codebase. Plan-level Requirements (baseline excludes node_modules/dist; comment-only loop change; Test 70 pin; `randomSource()` seam; postbuild dist check incl. `entry.js`; thin entry + `src/tests/`; count-identity; README update) are all met.
+All 28 Iteration-10 ACs pass on independent re-verification. F-IT10-01..08 are all honored in the implementation (O identity pinned; predicate verbatim with the bound on every candidate; spec updated in-work; codebase-coordinate table with candidate 1 = (0,0); re-pin map held; guard kept inside `rotate()`; wrap-once + seam pins; API/semantics preserved). One reachable defect (CR-IT10-001) lives inside the new feature outside the AC text; requirement compliance is otherwise complete.
 
 ## Design Compliance
 
-Summary:
-
-Decisions 040-1..4, 041-1, 042-1..4 implemented as specified. The two documented task decisions (DEC-041-IMPL-1 path form, DEC-041-IMPL-2 no-Challenge) are accepted. DEV-042-1/2 grouping decisions are legitimate applications of the ownership/shared-const rules. The only design-level discrepancy found is internal to the plan itself (Risk-IT9-04 text vs. TASK-040 packet) — CR-IT9-002.
+Decision-IT10-1/-2/-3/-4/-5: all honored (verified live: byte-identical rot-0, uniform 4-entry table, no `(-1,0)`, Game.ts zero diff, kick table as named constant, fix-at-contact guard pinned at game level). DEC-044-1..4 and DEC-045-1..5: honored. One design deviation (DEV-045-1): approved. Implementation decision DEC-045-IMPL-1: rejected as recorded (CR-IT10-001); DEC-045-IMPL-2/-3/-4/-5 accepted.
 
 ## Code Quality
 
-Summary:
-
-Clean. The split materially improves navigability (largest test file 784 lines vs. 2,903). Comments explain "why" (Risk-BE-008 guard, import-order rationale). Minor nits: two unused imports (CR-IT9-002); untested out-of-cycle SoundSystem module (CR-IT9-003).
+`ActivePiece.ts` is clearer than its predecessor: explicit table over recomputation, one finder, JSDoc that encodes the "why" invariants at each decision site. No magic numbers. No dead code (`rotateShape` fully removed).
 
 ## Test Coverage
 
-Summary:
-
-473/473, 71 sections, stable across 3 review runs; Test 70 adds the promised 10 assertions; no test logic altered by the split. Coverage gaps unchanged from prior iterations except SoundSystem (out of iteration scope, CR-IT9-003).
+583/74/`Failed: 0` stable. New coverage for pivot and kicks is comprehensive within the tested model. Two coverage gaps found: origin-y range (CR-IT10-001) and SoundSystem (CR-IT10-002).
 
 ## Maintainability
 
-Summary:
-
-Strongly improved: Debt-010 closed, per-component test ownership, single harness, single mocks module, automated dist gate in the CI build path. Residual maintainability items: CR-IT9-001 (commit discipline), CR-IT9-004 (orphaned CSS).
+Strong. The one-row kick revert path, the handedness-flip procedure, and the interpretation cluster are all documented at their decision sites and in the spec record.
 
 ---
 
 # Review Notes
 
-- Iteration 9 is a maintenance iteration; zero game-logic behavior changed. Confirmed by diff inspection of `CompressionSystem.ts` (comment only) and `Game.ts` (seam only, pre-SoundSystem).
-- The single-file artifact convention has now twice caused reference loss mid-cycle (this review started with `20_challenge.md` and `30_implement.md` holding other cycles' content). The Change Log survived as designed; finding-level detail in Change Log entries continues to be the mitigation.
-- For Iteration 10 (SRS rotation): the F-IT9-02 determinism premise (universal spawn collision) is recorded in Workflow Knowledge; Challenge F-IT10-05 already flags that changing rot-0 invalidates it. The `randomSource()` seam is the reproducibility hook for exactly that case — if Iteration 10 changes shapes, its tests should finally instantiate `TestGame`.
-- Before any compression-threshold change: the CR-IT8-001 comment + Test 70 must be updated first (Planning Guidance rule; re-affirmed).
+- **For the Implement Agent (next cycle):** CR-IT10-001 is the entire fail. Fix per Recommendation 1 (wrap origin on kick application), re-pin 72g's single `getY()` assertion, add the negative-overshoot + `isWallHit`-at-contact pin, keep every other assertion untouched, `TASK-046:` commit-at-DONE, full suite re-run (expect 583 or 583+k, sections 74, `Failed: 0`). A focused re-review of just the fix + suite is sufficient; no need to redo this report.
+- **For Bird's Eye Review:** CR-IT10-003 (dispatch-log dirt is structural, not task-attributable); the Constraint-002 push-vs-pull posture now recorded under Debt-011; the observation that the review-discovered defect class (numeric-range invariant not pinned) is adjacent to the project's historical Lesson-002 class — "new mutation path introduces a range the old guards assumed" may generalize.
+- **Judgment calls made here (per the low-confidence-verdict rule, flagged for re-verification at the next spec reconciliation):** (1) DEV-045-1 approval rests on reading the pinned *intent* of Tests 3/65a as "refusal happens because nothing is valid", not "refusal happens with exactly one blocker". (2) SoundSystem tests ruled "required" rather than "waivable" — Decision-IT10-5 left it open; the record cites Debt-011's own mitigation text.
+- Observation-IT10-01 (handedness) remains open and untouched — the kick table stays symmetric, the flip stays mechanical.
+- Per owner order (2026-12-05): no notification of any kind was sent by this review; all communication is in these documents.
 
 ---
 
@@ -273,12 +283,12 @@ Strongly improved: Debt-010 closed, per-component test ownership, single harness
 
 Strengths:
 
-All four tasks meet their ACs under independent verification; the riskiest change (the split) is provably behavior-preserving; the new build gate demonstrably fails when it should.
+Every acceptance criterion verifies; the pivot table is machine-verified twice; the kick predicate matches its verbatim spec; the deviation handling and commit discipline are the best this project has produced; 583/74/`Failed: 0` is stable and the retroactive `036e54a` review closes its entry condition with the code itself found correct.
 
 Risks:
 
-Process, not code: commit discipline lapsed after the baseline (CR-IT9-001), and out-of-cycle production changes are entering the tree without review coverage (CR-IT9-003). Both should be corrected before Iteration 10 compounds them.
+CR-IT10-001 (reachable origin drift → fix-at-contact evasion → stranding) is currently the project's only known live defect and sits in the feature this iteration just shipped. SoundSystem remains test-less pending the CR-IT10-002 follow-up. Debt-002 stays open until the fix lands and the re-review passes.
 
 Conclusion:
 
-**Pass.** Iteration 9 (Quality Sweep) is complete: tasks DONE + review PASS. Findings CR-IT9-001..004 are non-blocking and recorded for the backlog. Per the Bird's Eye Rule, the Bird's Eye Review Agent may now run; the Iteration 10 Plan Agent dispatch (currently held) can proceed.
+**Fail** — single blocking finding (CR-IT10-001), small and precisely scoped; everything else is green. Route back to Implement (suggested TASK-046: origin-y wrap at kick application + 72g re-pin + negative-overshoot pin + isWallHit contact pin), then focused re-review. Iteration 10 completes when that re-review passes; Debt-002 is marked RESOLVED at that point, not before.
