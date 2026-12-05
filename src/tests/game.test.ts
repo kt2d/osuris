@@ -782,3 +782,75 @@ assert(
 assert(field64.countBlocks() === 3, 'Flow: no block loss through the full flow');
 
 game64.stop();
+
+// ===========================================================================
+// Test 73: Rotation guard after fix-at-contact (Iteration 10 wall kicks)
+// ===========================================================================
+//
+// Wall kicks are evaluated exclusively inside ActivePiece.rotate()
+// (packet DEC-045-3 / Challenge F-IT10-06): no kick or rotation path exists
+// in LeftWall, CompressionSystem or Game. Fix-at-contact structurally
+// excludes post-contact kicks: contact fixes the piece to the field and nulls
+// both references (LeftWall's and Game's), and Game.processInput() only
+// rotates while PLAYING with a non-null piece. This test drives a real Game
+// to that state and delivers a ROTATE input through the normal keyboard path.
+//
+// Deterministic driving: start() spawns at x=6 (pinned by Test 31) and every
+// rot-0 state has a minimum x-offset of 0, so the piece's leftmost cell is
+// the origin column and contact happens at wall x=6. The wall is advanced
+// with the public advance() API (the pattern of Tests 4-7 / 66), which keeps
+// the Game's own onPieceFixed callback wired — the reference is nulled
+// through the production path, not by assignment.
+
+section('Test 73: Rotation guard after fix-at-contact (Iteration 10)');
+
+const game73Canvas = new MockGameCanvas();
+const game73 = new Game(game73Canvas as unknown as HTMLCanvasElement);
+game73.start();
+assert(game73.getActivePiece() !== null, '73: active piece exists after start()');
+
+let advances73 = 0;
+while (game73.getActivePiece() !== null && advances73 < 8) {
+  game73.getLeftWall().advance();
+  advances73++;
+}
+assert(
+  game73.getActivePiece() === null,
+  '73: wall contact fixed the piece and cleared the active-piece reference'
+);
+assert(game73.getLeftWall().getX() === 6, '73: contact happened at wall x=6 (the piece origin column)');
+assert(game73.getField().countBlocks() === 4, '73: the fixed piece is on the field as 4 blocks');
+assert(game73.getState() === 'PLAYING', '73: game is still PLAYING after fix-at-contact');
+
+// Freeze the wall clock so the frame below cannot advance the wall; the
+// occupancy comparison is then a comparison about the ROTATE input alone.
+game73.getLeftWall().setTime(Number.MAX_SAFE_INTEGER);
+
+const occupancy73 = shapeToKey(game73.getField().getOccupiedCells());
+const state73 = game73.getState();
+const wallX73 = game73.getLeftWall().getX();
+
+let error73: unknown = null;
+try {
+  game73Canvas.dispatchKey('Space'); // ROTATE via the normal input path
+  gameTick(); // one frame: processInput -> wall tick -> compression check
+} catch (e) {
+  error73 = e;
+}
+
+assert(error73 === null, `73: post-contact ROTATE raised nothing (${String(error73)})`);
+assert(
+  game73.getLeftWall().getX() === wallX73,
+  '73: the frame did not move the wall (precondition for the occupancy check)'
+);
+assert(
+  shapeToKey(game73.getField().getOccupiedCells()) === occupancy73,
+  '73: post-contact ROTATE changed no cell — a fixed block is never kicked'
+);
+assert(game73.getState() === state73, '73: game state unchanged by the post-contact ROTATE');
+assert(
+  game73.getActivePiece() === null,
+  '73: the input spawned no new active piece (rotation cannot undo fix-at-contact)'
+);
+
+game73.stop();

@@ -4,6 +4,10 @@
 // (Test 6 merged in per F-IT9-06). TASK-044: Tests 2/3/65 re-pinned to the
 // centered rotation table (coordinates only; structure/counts preserved)
 // and Test 71 appended (authoritative 28-state set, O identity, seam wrap).
+// TASK-045: Test 3 / Test 65a additionally seal the wall-kick escape routes
+// (blocker placement only — no assertion added, removed, or changed; one 65a
+// message extended to name the kick candidates), and Test 72 is appended
+// (kick candidate selection).
 // ===========================================================================
 
 import { assert, section } from './harness.js';
@@ -81,10 +85,11 @@ assert(piece.getRotation() === 1, 'I piece rotation is now 90°');
 
 section('Test 3: Predictive rotation check (collision blocking)');
 
-// Place an occupied block adjacent to the piece to block rotation.
+// Place occupied blocks to block rotation.
 // I piece at (2,4) rot 0: (2,4)(3,4)(4,4)(5,4)
 // I piece at rot 90 (centered, TASK-044): (3,3)(3,4)(3,5)(3,6)
-// Blocker at (3,3) would block the rotation
+// Blockers at (3,3), (4,5), (3,7) block the rotation and every kick
+// candidate (see the blocker placement below).
 const field3 = new Field();
 const piece3 = new ActivePiece(field3, 0, 2, 4, 0); // I piece (type 0) at (2,4) rot 0
 
@@ -95,8 +100,15 @@ assert(cells0[1].x === 3 && cells0[1].y === 4, 'I piece cell 1 at (3,4)');
 assert(cells0[2].x === 4 && cells0[2].y === 4, 'I piece cell 2 at (4,4)');
 assert(cells0[3].x === 5 && cells0[3].y === 4, 'I piece cell 3 at (5,4)');
 
-// Place blocker at (3,3)
+// Place blockers so that EVERY wall-kick candidate is unusable. Since
+// TASK-045 a rotation is refused only when no candidate of the fixed table
+// [(0,0), (+1,0), (0,-1), (0,+1)] is valid: (3,3) blocks the base position
+// and the (0,-1) kick, (4,5) blocks the (+1,0) kick, (3,7) blocks the
+// (0,+1) kick. Sealing the base position alone is no longer enough — with
+// (3,3) only, the (+1,0) kick would rescue the rotation.
 field3.set(3, 3, true);
+field3.set(4, 5, true);
+field3.set(3, 7, true);
 const rotatedCells = ActivePiece.getShape(0, 1).map((c) => ({
   x: 2 + c.x,
   y: field3.wrapY(4 + c.y),
@@ -117,8 +129,10 @@ const blocked = piece3.rotate();
 assert(blocked === false, 'rotate() returns false when rotation is blocked');
 assert(piece3.getRotation() === 0, 'Rotation state unchanged after blocked rotation');
 
-// Remove the blocking block
+// Remove the blocking blocks
 field3.set(3, 3, false);
+field3.set(4, 5, false);
+field3.set(3, 7, false);
 assert(piece3.wouldRotateCollide() === false, 'wouldRotateCollide returns false after removing blocker');
 assert(piece3.rotate() === true, 'rotate() succeeds after blocker removed');
 assert(piece3.getRotation() === 1, 'Rotation advances after successful rotate()');
@@ -243,20 +257,32 @@ assert(fieldCI.countBlocks() === 2, 'Block count preserved after compression');
 //   origin x=8: cells at x = 8,9,10,11 (y=5) — the lowest cell sits AT the
 //   origin. No rotation state has a negative x-offset, so a rotation can
 //   never reach left of the piece origin (see 65c).
+//
+// TASK-045 (wall kicks) refines what "blocked" means here: the bound is
+// checked per kick candidate, so a rotation is refused only when NO
+// candidate of the table [(0,0), (+1,0), (0,-1), (0,+1)] satisfies the bound
+// AND is free of collisions. 65a therefore seals the one bound-legal kick
+// route as well; the kick side of this predicate is pinned by Test 72.
 
 section('Test 65: Constrained rotation — wall-aware rotation constraint (TASK-031)');
 
 // --- 65a: rotation placing cells behind the wall is blocked ---
 // I-piece at origin x=8, rot 1 (vertical column at x=9). The next rotation
 // (to rot 2 / 180°) places cells at x = 8,9,10,11. With minAllowedX = 9
-// (a wall at x=8), the cell at x=8 lands behind the wall -> blocked. All
-// rotated cells are in-bounds, so the block comes from the wall constraint
-// alone (not out-of-bounds collision).
+// (a wall at x=8), the cell at x=8 lands behind the wall -> the base
+// candidate is refused. All rotated cells are in-bounds, so the refusal
+// comes from the wall constraint (not out-of-bounds collision).
+// Under the kick table the only bound-legal candidate is (+1,0) — cells
+// x = 9,10,11,12 at y=5 — so that cell is occupied to seal the last escape
+// route. The rotation is then refused because NO candidate survives, and
+// nothing is mutated.
 const fieldRot = new Field();
-const pieceRotBlocked = new ActivePiece(fieldRot, 0, 8, 4, 1);
+const fieldRotA = new Field();
+fieldRotA.set(9, 5, true); // seals the (+1,0) kick candidate
+const pieceRotBlocked = new ActivePiece(fieldRotA, 0, 8, 4, 1);
 assert(
   pieceRotBlocked.wouldRotateCollide(9) === true,
-  '65a: wouldRotateCollide(9) reports the rotation as blocked (cell at x=8 < 9)'
+  '65a: wouldRotateCollide(9) reports the rotation as blocked (cell at x=8 < 9, no kick candidate valid)'
 );
 assert(
   pieceRotBlocked.rotate(9) === false,
@@ -468,3 +494,198 @@ assert(
   cellsToKey(piece71t.getOccupiedCells()) === pairKey([[6, 3], [6, 4], [6, 5], [7, 4]]),
   '71: T rot-90 at (5,4) occupies (6,3)(6,4)(6,5)(7,4)'
 );
+
+// ===========================================================================
+// Test 72: Wall-kick candidate selection (Iteration 10 wall kicks)
+// ===========================================================================
+//
+// Pins the kick candidate loop of ActivePiece.rotate()/wouldRotateCollide()
+// (Decision-IT10-2, packet DEC-045-1/-2): one uniform table
+//
+//   KICK_OFFSETS = [(0,0), (+1,0), (0,-1), (0,+1)]   // base, right, up, down
+//
+// tried in fixed order, first valid candidate wins; a candidate is valid iff
+// every cell satisfies x >= minAllowedX AND passes cellsCollide() (in-bounds
+// x, no occupied cell, y wrapped exactly once via Field.wrapY). No candidate
+// valid -> rotate() returns false with zero mutation.
+//
+// All coordinates below are derived from the authoritative TASK-044
+// ROTATION_STATES table (see Test 71 for the full 28 states).
+
+section('Test 72: Wall-kick candidate selection (Iteration 10)');
+
+// --- 72a: first-match kick right (T rot 0 -> 1, base blocked) ---
+// T rot-1 offsets: (1,-1)(1,0)(1,1)(2,0). At origin (5,4) the base target is
+// (6,3)(6,4)(6,5)(7,4); the block at (6,4) refuses it. (+1,0) shifts the
+// target to (7,3)(7,4)(7,5)(8,4), which is clear -> wins.
+const field72a = new Field();
+field72a.set(6, 4, true);
+const piece72a = new ActivePiece(field72a, 2, 5, 4, 0); // T at (5,4) rot 0
+assert(piece72a.rotate() === true, '72a: rotate() succeeds via the (+1,0) kick');
+assert(piece72a.getX() === 6, '72a: kick moved the origin one column right (x 5 -> 6)');
+assert(piece72a.getY() === 4, '72a: kick did not move the origin vertically');
+assert(piece72a.getRotation() === 1, '72a: rotation advanced to 90 degrees');
+assert(
+  cellsToKey(piece72a.getOccupiedCells()) === pairKey([[7, 3], [7, 4], [7, 5], [8, 4]]),
+  '72a: kicked piece occupies the shifted cell set (7,3)(7,4)(7,5)(8,4)'
+);
+
+// --- 72b: fixed order prefers (+1,0) over the still-clear up/down kicks ---
+// I rot-2 offsets: (0,1)(1,1)(2,1)(3,1). At origin (5,4) rot 1 the base
+// target is the row y=5, x=5..8; the single block at (5,5) refuses it.
+// (+1,0) (row y=5, x=6..9) is clear, and so are (0,-1) (row y=4) and (0,+1)
+// (row y=6) — the table order, not availability, decides: right wins.
+const field72b = new Field();
+field72b.set(5, 5, true);
+const piece72b = new ActivePiece(field72b, 0, 5, 4, 1); // I at (5,4) rot 1
+assert(piece72b.rotate() === true, '72b: rotate() succeeds via a kick');
+assert(piece72b.getX() === 6, '72b: (+1,0) chosen although (0,-1) and (0,+1) are also clear');
+assert(piece72b.getY() === 4, '72b: no vertical movement for the winning (+1,0) candidate');
+assert(piece72b.getRotation() === 2, '72b: rotation advanced to 180 degrees');
+assert(
+  cellsToKey(piece72b.getOccupiedCells()) === pairKey([[6, 5], [7, 5], [8, 5], [9, 5]]),
+  '72b: kicked piece occupies row y=5 at x=6..9'
+);
+
+// --- 72c: third candidate wins when base and (+1,0) are both refused ---
+// Blocks at (5,5) and (6,5): the base target (row y=5, x=5..8) fails at
+// (5,5), (+1,0) (row y=5, x=6..9) fails at (6,5); (0,-1) (row y=4, x=5..8)
+// is clear -> wins.
+const field72c = new Field();
+field72c.set(5, 5, true);
+field72c.set(6, 5, true);
+const piece72c = new ActivePiece(field72c, 0, 5, 4, 1); // I at (5,4) rot 1
+assert(piece72c.rotate() === true, '72c: rotate() succeeds via the third candidate (0,-1)');
+assert(piece72c.getY() === 3, '72c: kick moved the origin one row up (y 4 -> 3)');
+assert(piece72c.getX() === 5, '72c: origin x unchanged by the (0,-1) kick');
+assert(piece72c.getRotation() === 2, '72c: rotation advanced to 180 degrees');
+assert(
+  cellsToKey(piece72c.getOccupiedCells()) === pairKey([[5, 4], [6, 4], [7, 4], [8, 4]]),
+  '72c: kicked piece occupies row y=4 at x=5..8'
+);
+
+// --- 72d: all four candidates invalid -> soft block, zero mutation ---
+// Same setup as 72c plus the two blocks that seal the remaining routes:
+// (5,4) seals (0,-1) (row y=4, x=5..8) and (7,6) seals (0,+1) (row y=6,
+// x=5..8). Every candidate now collides, so nothing may change.
+const field72d = new Field();
+field72d.set(5, 5, true); // seals (0,0)
+field72d.set(6, 5, true); // seals (+1,0)
+field72d.set(5, 4, true); // seals (0,-1)
+field72d.set(7, 6, true); // seals (0,+1)
+const piece72d = new ActivePiece(field72d, 0, 5, 4, 1); // I at (5,4) rot 1
+assert(piece72d.rotate() === false, '72d: rotate() returns false when every candidate is invalid');
+assert(piece72d.getX() === 5, '72d: origin x unchanged (zero mutation)');
+assert(piece72d.getY() === 4, '72d: origin y unchanged (zero mutation)');
+assert(piece72d.getRotation() === 1, '72d: rotation state unchanged (zero mutation)');
+assert(
+  piece72d.wouldRotateCollide() === true,
+  '72d: wouldRotateCollide() reports the same setup as blocked'
+);
+assert(piece72d.getX() === 5, '72d: wouldRotateCollide() itself is pure (no mutation)');
+
+// --- 72e: minAllowedX binds every kick candidate (F-IT10-02) ---
+// I at (5,4) rot 1 -> rot 2 (row y=5, x=5..8), one block at (5,5).
+// With minAllowedX = 6 the base target is refused by the BOUND (cell x=5) and
+// the (+1,0) candidate (x=6..9, otherwise clear) succeeds — the bound alone
+// did not block it, the bound in combination with occupancy did.
+const field72e = new Field();
+field72e.set(5, 5, true);
+const piece72e = new ActivePiece(field72e, 0, 5, 4, 1);
+assert(piece72e.rotate(6) === true, '72e: rotate(6) succeeds — the (+1,0) kick is bound-legal');
+assert(piece72e.getX() === 6, '72e: kicked origin sits exactly on the bound (x=6)');
+assert(piece72e.getRotation() === 2, '72e: rotation advanced to 180 degrees');
+// With minAllowedX = 7 every candidate has a cell at x <= 6, so no candidate
+// is valid: a kick can never cross the wall bound.
+const piece72eBlocked = new ActivePiece(field72e, 0, 5, 4, 1);
+assert(
+  piece72eBlocked.rotate(7) === false,
+  '72e: rotate(7) returns false — every candidate has a cell at x <= 6'
+);
+assert(piece72eBlocked.getX() === 5, '72e: origin x unchanged (zero mutation)');
+assert(piece72eBlocked.getY() === 4, '72e: origin y unchanged (zero mutation)');
+assert(piece72eBlocked.getRotation() === 1, '72e: rotation state unchanged (zero mutation)');
+assert(
+  piece72eBlocked.wouldRotateCollide(7) === true,
+  '72e: wouldRotateCollide(7) reports the bound-blocked rotation'
+);
+
+// --- 72f: right field boundary blocks every candidate ---
+// I at (13,4) rot 1 -> rot 2 reaches x = 13..16; x=16 fails isValidPosition.
+// (+1,0) reaches even further right, and the y-kicks keep the same x span, so
+// all four candidates are refused by the boundary.
+const field72f = new Field();
+const piece72f = new ActivePiece(field72f, 0, 13, 4, 1);
+assert(piece72f.rotate() === false, '72f: rotate() returns false at the right boundary');
+assert(piece72f.getRotation() === 1, '72f: rotation state unchanged at the boundary');
+assert(piece72f.getX() === 13, '72f: origin x unchanged at the boundary');
+assert(
+  piece72f.wouldRotateCollide() === true,
+  '72f: wouldRotateCollide() reports the boundary-blocked rotation'
+);
+
+// --- 72g: seam-crossing kick wraps y exactly once (F-IT10-07) ---
+// T at (5,7) rot 0 -> rot 1. Base target: (6,6)(6,7)(6,0)(7,7) where (6,0)
+// is wrapY(8). Blocks at (6,6) and (7,6) refuse (0,0), (+1,0) (target
+// (7,6)(7,7)(7,0)(8,7)) and (0,-1) (target (6,5)(6,6)(6,7)(7,6)); the
+// (0,+1) kick targets (6,7)(6,0)(6,1)(7,0) — clear -> wins across the seam.
+const field72g = new Field();
+field72g.set(6, 6, true);
+field72g.set(7, 6, true);
+const piece72g = new ActivePiece(field72g, 2, 5, 7, 0); // T at (5,7) rot 0
+assert(piece72g.rotate() === true, '72g: rotate() succeeds via the (0,+1) seam kick');
+assert(
+  cellsToKey(piece72g.getOccupiedCells()) === pairKey([[6, 7], [6, 0], [6, 1], [7, 0]]),
+  '72g: kicked piece occupies (6,7)(6,0)(6,1)(7,0) — wrapped exactly once'
+);
+assert(
+  piece72g.getOccupiedCells().some((c) => c.x === 6 && c.y === 0),
+  '72g: kick crossed the seam — cell (6,0) present'
+);
+assert(
+  piece72g.getOccupiedCells().some((c) => c.x === 7 && c.y === 0),
+  '72g: kick crossed the seam — cell (7,0) present'
+);
+assert(piece72g.getRotation() === 1, '72g: rotation advanced to 90 degrees');
+assert(
+  piece72g.getY() === 8,
+  '72g: origin y stays unwrapped (8) after the down kick; reads wrap via Field.wrapY'
+);
+
+// --- 72h: the uniform table applies on a non-0 -> 1 transition ---
+// J rot-3 offsets: (1,0)(1,1)(1,2)(2,0). At origin (5,4) rot 2 the base
+// target is (6,4)(6,5)(6,6)(7,4); the block at (6,4) refuses it and (+1,0)
+// (target (7,4)(7,5)(7,6)(8,4)) wins — kick coverage is not rot-0 specific.
+const field72h = new Field();
+field72h.set(6, 4, true);
+const piece72h = new ActivePiece(field72h, 5, 5, 4, 2); // J at (5,4) rot 2
+assert(piece72h.rotate() === true, '72h: kick also applies on the J rot-2 -> rot-3 transition');
+assert(piece72h.getX() === 6, '72h: (+1,0) kick applied (x 5 -> 6)');
+assert(piece72h.getRotation() === 3, '72h: rotation advanced to 270 degrees');
+assert(
+  cellsToKey(piece72h.getOccupiedCells()) === pairKey([[7, 4], [7, 5], [7, 6], [8, 4]]),
+  '72h: kicked piece occupies (7,4)(7,5)(7,6)(8,4)'
+);
+
+// --- 72i: O needs no special case (identity states never need a kick) ---
+// O at (5,4): all four rotation states are the same 2x2 block, so candidate
+// (0,0) always reproduces the current cells. The piece is boxed in on all
+// four sides — only (0,0) can succeed, and it does, without moving.
+const field72i = new Field();
+field72i.set(4, 4, true);
+field72i.set(4, 5, true);
+field72i.set(7, 4, true);
+field72i.set(7, 5, true);
+field72i.set(5, 3, true);
+field72i.set(6, 3, true);
+field72i.set(5, 6, true);
+field72i.set(6, 6, true);
+const piece72i = new ActivePiece(field72i, 1, 5, 4, 0); // O at (5,4) rot 0
+assert(piece72i.rotate() === true, '72i: boxed-in O still rotates (identity base candidate)');
+assert(piece72i.getX() === 5, '72i: O never moves on rotation (x unchanged)');
+assert(piece72i.getY() === 4, '72i: O never moves on rotation (y unchanged)');
+assert(
+  cellsToKey(piece72i.getOccupiedCells()) === pairKey([[5, 4], [6, 4], [5, 5], [6, 5]]),
+  '72i: O occupies the same 2x2 block after rotating'
+);
+assert(piece72i.getRotation() === 1, '72i: rotation counter still advances for O');

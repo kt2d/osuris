@@ -24,6 +24,10 @@ export type TetriminoShape = Array<{ x: number; y: number }>;
  *  - The shape is stored as offsets relative to a fixed origin, and no
  *    state has a negative x-offset: a rotation can never place a cell
  *    left of the piece origin (see ROTATION_STATES).
+ *  - When the base rotation is invalid, the fixed KICK_OFFSETS table is
+ *    tried in order and the first valid candidate is applied (wall kicks,
+ *    Iteration 10 / Decision-IT10-2). If no candidate is valid, nothing
+ *    changes at all (soft block).
  */
 export class ActivePiece {
   // -------------------------------------------------------------------------
@@ -169,6 +173,43 @@ export class ActivePiece {
   ];
 
   /**
+   * Wall-kick offset table (Iteration 10, Decision-IT10-2). One uniform,
+   * fixed-order table for all 7 piece types — no per-transition or
+   * per-family tables. Authored in THIS codebase's coordinates (y increases
+   * downward), NOT copied from SRS (Challenge F-IT10-04):
+   *
+   *   [(0,0), (+1,0), (0,-1), (0,+1)]  = base, right, up, down
+   *
+   * "Why" these entries, in this order:
+   *  - Candidate 1 is (0,0), so any rotation that is legal today behaves
+   *    byte-identically: kicks only ever apply to a rotation the base
+   *    position could not make.
+   *  - No (-1,0) and no diagonal kicks (Decision-IT10-2). The centered
+   *    ROTATION_STATES table already keeps every state right of the piece
+   *    origin, and a left kick would pull the piece toward the left wall,
+   *    which the wall never does (DEC-036-1 / Lesson-002).
+   *  - A rightward nudge is a new movement ability relative to
+   *    game-design.md:46; that consequence is recorded in the spec text
+   *    (game-design.md, アクティブピース) and reverting it is a one-row
+   *    change to this table.
+   *
+   * A candidate is evaluated against the predicate in
+   * findValidKickCandidate() (Challenge F-IT10-02). No de-duplication of
+   * candidates is needed: the non-zero offsets span only y in {-1, 0, +1}
+   * and ROWS = 8, so two different table entries can never wrap onto the
+   * same cell.
+   */
+  private static readonly KICK_OFFSETS: ReadonlyArray<{
+    x: number;
+    y: number;
+  }> = [
+    { x: 0, y: 0 }, // base position
+    { x: 1, y: 0 }, // one column right
+    { x: 0, y: -1 }, // one row up
+    { x: 0, y: 1 }, // one row down
+  ];
+
+  /**
    * Return the shape for a specific tetromino type and rotation state
    * (see ROTATION_STATES). Rotation 0 delegates to getBaseShape() exactly
    * as before (that method already returns a freshly built array); other
@@ -292,44 +333,106 @@ export class ActivePiece {
     return false;
   }
 
+  // -------------------------------------------------------------------------
+  // Rotation candidate selection (wall kicks, Iteration 10)
+  // -------------------------------------------------------------------------
+
   /**
-   * Predict whether rotating the piece to the next rotation state
-   * would cause a collision or strand cells behind the wall.
+   * Decide whether one rotation candidate is unusable.
    *
-   * @param minAllowedX Minimum allowed x-coordinate for rotated cells.
-   *   Cells with x < minAllowedX would be behind the wall (TASK-031).
-   *   Default -Infinity means unrestricted (backward-compatible no-arg callers).
-   * @returns true if the rotation would collide or be behind the wall (i.e. it is blocked).
+   * A candidate is blocked iff any of its cells violates the wall bound
+   * (x < minAllowedX) or fails cellsCollide() (out-of-bounds x, or an
+   * occupied cell). A cell behind the wall would be stranded — the wall
+   * never pulls from behind (DEC-036-1) — and an x < 0 cell would be written
+   * off-grid by Field.set, so the TASK-031 bound binds EVERY kick candidate,
+   * not just the base position (Challenge F-IT10-02). With the centered
+   * table no next-state cell can sit left of the origin, so the bound rarely
+   * binds under the live-piece invariant (origin >= wallX + 1); it stays as
+   * defense in depth.
    */
-  wouldRotateCollide(minAllowedX: number = -Infinity): boolean {
-    const nextRotation = (this.rotation + 1) % 4;
-    const rotated = ActivePiece.getShape(this.type, nextRotation);
-    const rotatedCells = rotated.map((cell) => ({
-      x: this.x + cell.x,
-      y: this.field.wrapY(this.y + cell.y),
-    }));
-    // A cell that would end up behind the wall (x < minAllowedX, i.e. x <= wallX)
-    // would be stranded; block the rotation. With the centered table no
-    // next-state cell can sit left of the origin, so this predicate no longer
-    // binds under the live-piece invariant (origin >= wallX + 1) — it stays
-    // as defense in depth (Challenge F-IT10-02).
-    for (const cell of rotatedCells) {
+  private candidateIsBlocked(
+    cells: Array<{ x: number; y: number }>,
+    minAllowedX: number
+  ): boolean {
+    for (const cell of cells) {
       if (cell.x < minAllowedX) return true;
     }
-    return this.cellsCollide(rotatedCells);
+    return this.cellsCollide(cells);
   }
 
   /**
-   * Rotate the piece 90° clockwise if the rotation would not cause a collision
-   * or strand cells behind the wall.
+   * Find the first valid kick candidate for the next rotation state: the
+   * KICK_OFFSETS table is tried in fixed order and the first candidate whose
+   * cells are all >= minAllowedX and pass cellsCollide() wins.
+   *
+   * Candidate cells are the next state's offsets placed at
+   * (x + dx, y + dy) with each cell's y wrapped exactly once via
+   * Field.wrapY() (single source of truth; Challenge F-IT10-07).
+   *
+   * Evaluation is pure — nothing is mutated here — so a refused rotation can
+   * never leave a half-applied state (Plan v12.0 Risk-IT10-03).
+   *
+   * @returns the winning offset, or null when no candidate is valid.
+   */
+  private findValidKickCandidate(
+    minAllowedX: number
+  ): { x: number; y: number } | null {
+    const nextShape = ActivePiece.getShape(
+      this.type,
+      (this.rotation + 1) % 4
+    );
+    for (const kick of ActivePiece.KICK_OFFSETS) {
+      const cells = nextShape.map((cell) => ({
+        x: this.x + cell.x + kick.x,
+        y: this.field.wrapY(this.y + cell.y + kick.y),
+      }));
+      if (!this.candidateIsBlocked(cells, minAllowedX)) return kick;
+    }
+    return null;
+  }
+
+  /**
+   * Predict whether rotating the piece to the next rotation state is
+   * impossible: true when NO kick candidate (including the base position) is
+   * valid, i.e. every candidate would collide or strand cells behind the wall.
+   *
+   * Signature and soft-block semantics are unchanged by the kick feature
+   * (Challenge F-IT10-08); this is exactly the condition rotate() refuses on.
    *
    * @param minAllowedX Minimum allowed x-coordinate for rotated cells.
    *   Cells with x < minAllowedX would be behind the wall (TASK-031).
    *   Default -Infinity means unrestricted (backward-compatible no-arg callers).
-   * @returns true if the rotation was applied, false if it was blocked.
+   * @returns true if the rotation would collide or be behind the wall for
+   *   every candidate (i.e. it is blocked).
+   */
+  wouldRotateCollide(minAllowedX: number = -Infinity): boolean {
+    return this.findValidKickCandidate(minAllowedX) === null;
+  }
+
+  /**
+   * Rotate the piece 90° clockwise. When the base position is invalid, the
+   * fixed KICK_OFFSETS table is tried in order and the first valid candidate
+   * is applied, moving the piece with it (wall kick).
+   *
+   * If no candidate is valid the rotation does not happen: position and
+   * rotation state are left untouched (zero mutation).
+   *
+   * @param minAllowedX Minimum allowed x-coordinate for rotated cells.
+   *   Cells with x < minAllowedX would be behind the wall (TASK-031).
+   *   Default -Infinity means unrestricted (backward-compatible no-arg callers).
+   * @returns true if the rotation was applied (with or without a kick),
+   *   false if every candidate was blocked.
    */
   rotate(minAllowedX: number = -Infinity): boolean {
-    if (this.wouldRotateCollide(minAllowedX)) return false;
+    const kick = this.findValidKickCandidate(minAllowedX);
+    if (kick === null) return false;
+    // Apply the winning candidate in a single step, after the decision is
+    // final (Risk-IT10-03). The origin y stays unwrapped, as everywhere in
+    // this class: consumers wrap at read time via Field.wrapY, and
+    // wrapY(wrapY(a) + b) === wrapY(a + b), so wrapping the origin here would
+    // be a second, redundant wrap of the same coordinate.
+    this.x += kick.x;
+    this.y += kick.y;
     this.rotation = (this.rotation + 1) % 4;
     return true;
   }
