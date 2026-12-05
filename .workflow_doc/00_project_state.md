@@ -2,7 +2,7 @@
 
 Last Updated: 2026-12-05
 
-Updated By: Implement Agent (TASK-043 complete)
+Updated By: Implement Agent (TASK-044 complete)
 
 ---
 
@@ -27,7 +27,7 @@ Single player, browser-based puzzle game enthusiasts.
 
 ## Current Iteration
 
-Iteration 10 (Rotation Pivot Fix + Wall Kicks, Debt-002): **RUNNING** — Plan v12.0 (2026-12-05). Challenge cycle complete (F-IT10-01..08). Tasks TASK-043 (tree hygiene) **DONE 2026-12-05** (hygiene commit `28cf36c` — tree clean, baseline 473/71/`Failed: 0` ×2 captured; entry condition (1) satisfied) → TASK-044 (pivot 28-state table + re-pins + Test 71) → TASK-045 (kicks + Tests 72/73 + `game-design.md` update) → Code Review (incl. retroactive review of `036e54a`). Next dispatch: TASK-044.
+Iteration 10 (Rotation Pivot Fix + Wall Kicks, Debt-002): **RUNNING** — Plan v12.0 (2026-12-05). Challenge cycle complete (F-IT10-01..08). Tasks TASK-043 (tree hygiene) **DONE 2026-12-05** (hygiene commit `28cf36c` — tree clean, baseline 473/71/`Failed: 0` ×2 captured; entry condition (1) satisfied) → TASK-044 (pivot 28-state table + re-pins + Test 71) **DONE 2026-12-05** (code commit `1f6faca`: `ROTATION_STATES` table landed with `getBaseShape` byte-identical, `rotateShape` removed, Tests 2/3/65 re-pinned counts-preserved 23/16/10, Test 71 added with N=52; suite **525/72/`Failed: 0`** ×2 byte-identical; tsc + build exit 0; survivors 33/6/31/43/64/66 passed unmodified; no design deviations) → TASK-045 (kicks + Tests 72/73 + `game-design.md` update) → Code Review (incl. retroactive review of `036e54a`). Next dispatch: TASK-045.
 
 Iteration 9 (Quality Sweep): **COMPLETE** — all 4 tasks DONE + Code Review **PASS** (2026-11-26). Plan v11.0. Code Review independently re-verified all 38 ACs: `tsc --noEmit` exit 0; 473/473 assertions, 71 sections, `Failed: 0` stable ×3; `npm run build` exit 0 with the check-dist gate; check-dist failure paths + cwd-independence independently reproduced; baseline `5b34bc2` clean. 4 non-blocking findings: CR-IT9-001 (Medium, process — TASK-040/042 squashed into unattributable commit `6ecd1b2` "commit anyway"; enforce per-task commits from Iteration 10), CR-IT9-002 (Low — `TestGame` seam fully dormant + 2 unused imports; plan Risk-IT9-04 text contradicts the TASK-040 packet, packet authoritative), CR-IT9-003 (Low — out-of-cycle unreviewed SoundSystem commit `036e54a`, zero tests; 5 uncommitted files), CR-IT9-004 (Low — `src/styles.css` still orphaned). Task history: TASK-039 DONE (git baseline — commit `5b34bc2`), TASK-040 DONE (Low cleanup bundle + determinism hardening; 473/473, 71 sections), TASK-041 DONE (`scripts/check-dist.mjs` wired to `postbuild`), TASK-042 DONE (main.ts split → 19-line thin entry + 10 files under `src/tests/`, count-identity verified). Baseline: 473/473 tests, `npx tsc` 0 errors, `npm run build` succeeds. Bird's Eye Review COMPLETE (2026-11-26): project health **Healthy**; recommendations BE-009/010/011 of the 2026-09-18 review executed essentially verbatim in Iteration 9 (advisory loop closed). New tracked items: Risk-006 (commit discipline unenforced), Risk-007 (out-of-cycle production changes), Debt-011 (SoundSystem untested/unreviewed). Report: `.workflow_doc/50_birds_eye_review.md`.
 
@@ -189,7 +189,7 @@ Priority: Low
 
 Mitigation Plan: Future iteration - consider SRS-style rotation with wall kicks.
 
-Status: **IN PROGRESS — Iteration 10 (Plan v12.0, 2026-12-05)**. Challenge cycle complete (2026-11-26, F-IT10-01..08). Pivot fork resolved: ALT-B (rot-0 byte-identical + re-centered rot-1..3 via machine-verified 28-state table + minimal custom kick table `[(0,0),(+1,0),(0,-1),(0,+1)]`). O-piece identity is a pinned AC. Tasks TASK-043/044/045; `game-design.md` update is an AC of TASK-045 (kick = owner-selected new movement ability, F-IT10-03).
+Status: **IN PROGRESS — Iteration 10 (Plan v12.0, 2026-12-05)**. Challenge cycle complete (2026-11-26, F-IT10-01..08). Pivot fork resolved: ALT-B (rot-0 byte-identical + re-centered rot-1..3 via machine-verified 28-state table + minimal custom kick table `[(0,0),(+1,0),(0,-1),(0,+1)]`). O-piece identity is a pinned AC. **Pivot half DONE (TASK-044, 2026-12-05, commit `1f6faca`)**: `ROTATION_STATES` table in `src/ActivePiece.ts`, `rotateShape` removed, Test 71 pins the full state set + O identity + seam wrap. Kicks pending TASK-045 (with Tests 72/73 + `game-design.md` update; kick = owner-selected new movement ability, F-IT10-03).
 
 ---
 
@@ -453,11 +453,11 @@ Reason: The project's most expensive recurring bug class (3 instances: Debt-005,
 
 - TASK-001 through TASK-042 are all DONE.
 - Iteration 9 (Quality Sweep, Plan v11.0) is **COMPLETE** — Code Review PASS 2026-11-26 (all 38 ACs re-verified; 4 non-blocking findings CR-IT9-001..004 in `.workflow_doc/40_code_review.md` and Backlog). TASK-039 (git baseline `5b34bc2`), TASK-040 (Low cleanup + determinism hardening), TASK-041 (dist check on `postbuild`), TASK-042 (main.ts split → thin entry + `src/tests/`). Bird's Eye Review COMPLETE 2026-11-26 (health **Healthy**; advisory loop closed — recommendations BE-009/010/011 executed verbatim). Next: Plan Agent (Iteration 10, SRS rotation) after the entry conditions below.
-- **Iteration 10 entry conditions (Bird's Eye 2026-11-26, Recommendation-BE-013/014) — dispositioned by Plan v12.0 (2026-12-05):** (1) clean the tree → TASK-043; (2) SoundSystem disposition (Debt-011) → retroactive review of `036e54a` inside Iteration 10 Code Review (Decision-IT10-5); (3) commit-at-DONE `TASK-NNN:` AC in every packet + Row collection check; (4) F-IT10 map carried in Plan v12.0 and the packets. Iteration 10 is **RUNNING** (Plan v12.0: ALT-B pivot + x/y minimal kicks + spec update; TASK-043 **DONE** → 044 → 045 → Code Review incl. `036e54a`). Next dispatch: TASK-044.
+- **Iteration 10 entry conditions (Bird's Eye 2026-11-26, Recommendation-BE-013/014) — dispositioned by Plan v12.0 (2026-12-05):** (1) clean the tree → TASK-043; (2) SoundSystem disposition (Debt-011) → retroactive review of `036e54a` inside Iteration 10 Code Review (Decision-IT10-5); (3) commit-at-DONE `TASK-NNN:` AC in every packet + Row collection check; (4) F-IT10 map carried in Plan v12.0 and the packets. Iteration 10 is **RUNNING** (Plan v12.0: ALT-B pivot + x/y minimal kicks + spec update; TASK-043 **DONE** → 044 **DONE** (commit `1f6faca`, suite 525/72) → 045 → Code Review incl. `036e54a`). Next dispatch: TASK-045.
 - Observation-IT10-01 (Backlog, owner decision): current rotation renders visually counterclockwise (y-down) vs. spec 時計回り; Iteration 10 preserves the cycle. If ruled clockwise: swap rot-1/rot-3 columns of the 28-state table + re-pin.
 - Iteration 8 (Compression System Fix) is COMPLETE (Code Review PASS 2026-09-18). Bird's Eye Review COMPLETE (project health Healthy).
 - Iteration 7 (Bug Fixes) is COMPLETE (2026-09-01). Tasks: TASK-030 through TASK-035 are DONE.
-- Test suite total is 473 assertions (stable; Test 42 is deterministic under current code — F-IT9-02). Section count: 71.
+- Test suite total is 525 assertions (stable; Test 42 is deterministic under current code — F-IT9-02). Section count: 72. (TASK-044: 473 → 525, +52 from Test 71; pivot re-center landed.)
 - Iterations 0 through 8 are all COMPLETE.
 - Each new iteration should begin with a Challenge Agent review cycle.
 - Design deviation documentation should continue as a standard practice.
@@ -490,6 +490,14 @@ Self-contained. Implement Agent needs only Task Packet + Project State + Next Ac
 ---
 
 # Change Log
+
+## 2026-12-05
+
+Updated By: Implement Agent
+
+Summary: TASK-044 completed (Iteration 10, second task — rotation pivot re-center). Replaced the corner-pivot rotation model in `src/ActivePiece.ts` with the authoritative 28-state `ROTATION_STATES` table (Decision-IT10-3, transcribed exactly from the TASK-044 packet and machine-verified at runtime against the derivation `state_r = R^r(base − c) + c`: all states match, all-integer, no duplicates, rot-0 == `getBaseShape`). `getBaseShape` byte-identical (git-diff hunks start after the method; DEC-044-1 trigger never fired); `rotateShape` removed (grep-verified internal-only callers first, then zero references); `getShape` table-backed (rot-0 delegates to `getBaseShape`, rot-1..3 defensive copies — DEC-044-IMPL-1; out-of-range lookups return `[]` where the old code degenerated to a base copy — documented, unreachable from current callers); `wouldRotateCollide` reads the next state from the table with the `minAllowedX` predicate unchanged (defense in depth, F-IT10-02); `rotate`/`getOccupiedCells`/`moveToFixed`/`isWallHit`/`isColliding`/`Game.ts:381` untouched (DEC-044-2/-4, verified by inspection). Tests 2/3/65 re-pinned to the new coordinates — same section names, same assertion counts (23/16/10, measured against a stashed-baseline rebuild), 65a–65d structure kept; Test 65c re-derived as the structural pin (no negative x-offset in any of the 28 states) plus a legal wall-boundary rotation at origin == minAllowedX = 7 (the packet's x=6 example verified as blocked, not allowed — DEC-044-IMPL-2). New Test 71 (N = **52** assertions: full state set 28, rot-0 invariant 7, O identity 12, seam wrap 2, non-negative-x 1, T group spot-check 2) — suite **525/72/`Failed: 0`**, exactly 473 + N, two runs byte-identical, no ReferenceError/TypeError; `npx tsc --noEmit` exit 0; `npm run build` exit 0 (check-dist OK). Survivors Tests 33/6/31/43/64/66 passed **unmodified** (their files carry zero diffs; `TestGame` stayed dormant). **No design deviations**; no test outside the F-IT10-05 impact map needed touching. Commit-at-DONE exercised: code commit `1f6faca` (`TASK-044:`, identity `agent@osuris.dev`) + follow-up `TASK-044:` docs commit (report/state/map, incl. Row's preserved dispatch-log edit); clean tree at completion. Challenge not invoked (fully specified task; the one contradiction — 65c example coords — resolved by the packet's own embedded verify instruction, documented). **No notifications sent** (owner order). Next dispatch: TASK-045 (wall kicks + Tests 72/73 + `game-design.md` update). Artifact: .workflow_doc/30_implement.md.
+
+---
 
 ## 2026-12-05
 
